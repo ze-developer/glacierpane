@@ -16,7 +16,7 @@
 //       audio.position → expects a Trend with the wave buffer
 //   4. request window.back and window.closing → expects replies with handled and allow
 // Result as JSON to $GP_REPORT.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { PROTOCOL_VERSION, validateMessage } from "../codegen/typescript/src/index.ts";
@@ -224,6 +224,8 @@ try {
     const target = dialogRequest.kind === "save" ? join(dirname(process.env.GP_REPORT), dialogRequest.fileName ?? "file") : "/tmp/conformance";
     send({ re: dialogRequest.id, ok: true, result: { paths: [target] } });
     await waitFor(() => renders > before, "render after the file dialog");
+    // The app may redraw while it is still writing; the finished file appears all at once (writeFile/write_file).
+    if (dialogRequest.kind === "save") await waitFor(() => existsSync(target), "the saved file");
     if (dialogRequest.kind === "save") report.saved = readFileSync(target, "utf8");
     report.steps.dialog = true;
   }

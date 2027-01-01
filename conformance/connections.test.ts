@@ -1,7 +1,7 @@
 // Conformance: every app, no matter in which language, must do the same towards the host. The examples of all SDKs run
 // against the fake host.
 import { execFile } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -38,7 +38,8 @@ describe("Conformance of the SDKs", () => {
         env: { ...process.env, ...app.env, GLACIERPANE_HOST: fakeHost, GP_REPORT: report, GLACIERPANE_DATA: join(report, "../data") },
         timeout: 30000,
       }).catch((e: Error & { stderr?: string }) => {
-        throw new Error(`${e.message}\n${e.stderr ?? ""}`);
+        const why = existsSync(report) ? JSON.parse(readFileSync(report, "utf8")).errors.join("\n") : "";
+        throw new Error(`${e.message}\n${why}\n${e.stderr ?? ""}`);
       });
       const r = JSON.parse(readFileSync(report, "utf8"));
       expect(r.errors).toEqual([]);

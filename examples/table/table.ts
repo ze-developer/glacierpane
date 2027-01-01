@@ -246,7 +246,7 @@ function trendStatus(): [string, string] {
   const t = state.hover !== null ? state.days[state.hover] : undefined;
   if (t) left = `${dateLong(t.date)}: ${number(t.value ?? 0, 1)}`;
   const cut = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
-  return [left, `Durchschnitt: ${number(cut, 1)} · Max: ${number(values.length ? Math.max(...values) : 0, 1)}`];
+  return [left, `Average: ${number(cut, 1)} · Max: ${number(values.length ? Math.max(...values) : 0, 1)}`];
 }
 
 app.window(() => {
