@@ -1,0 +1,6 @@
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+# WebAssembly: libraries in the browser (web-standalone, D-031)
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

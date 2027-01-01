@@ -1,0 +1,30 @@
+# The same checks as `just check` on your own computer.
+name: Check
+on:
+  push:
+    branches: [main, migration]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/just
+            ~/.local/share/glacierpane/node
+            ~/.cache/ms-playwright
+            target
+          key: check-${{ hashFiles('rust-toolchain.toml', 'scripts/versions.env', '**/Cargo.lock', 'pnpm-lock.yaml') }}
+          restore-keys: check-
+      - run: scripts/setup-system.sh -y
+      - run: scripts/setup-dev.sh
+      - run: . ~/.local/share/glacierpane/env.sh && just check

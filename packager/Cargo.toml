@@ -1,0 +1,33 @@
+[package]
+name = "glacierpane-packager"
+version = "0.2.0"
+license = "Apache-2.0"
+description = "Glacierpane packager: finds projects, checks which packages work, and builds them (D-018, D-036)"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "glacierpane-packager"
+path = "src/main.rs"
+
+[dependencies]
+cab = "0.6.0"
+flate2 = "1"
+image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }
+msi = "0.11.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+toml = "1"
+ureq = "3"
+uuid = { version = "1", features = ["v4", "v5"] }
+zip = { version = "8", default-features = false, features = ["deflate"] }
+
+# rpm is only built on Linux (D-036); this keeps the exe small and it needs no C code.
+[target.'cfg(target_os = "linux")'.dependencies]
+goblin = "0.10.7"
+rpm = { version = "0.30.2", default-features = false, features = ["payload", "zstd-compression"] }
+
+[profile.release]
+strip = true

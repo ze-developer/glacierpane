@@ -1,0 +1,23 @@
+{
+  "name": "glacierpane-serveraudio",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server audio for TypeScript/Node: a thin wrapper around the program glacierpane-audio.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "7.0.2"
+  },
+  "glacierpane": {
+    "programs": [
+      "glacierpane-audio"
+    ]
+  }
+}

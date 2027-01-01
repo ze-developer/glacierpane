@@ -1,0 +1,23 @@
+{
+  "name": "glacierpane-musicinfo",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Glacierpane music info for TypeScript/Node: a thin wrapper around the program glacierpane-musicinfo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "7.0.2"
+  },
+  "glacierpane": {
+    "programs": [
+      "glacierpane-musicinfo"
+    ]
+  }
+}

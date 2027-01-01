@@ -1,0 +1,48 @@
+[package]
+name = "glacierpane-host"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane host: native window, bridge between app (stdio) and interface"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "glacierpane-host"
+path = "src/main.rs"
+
+# Bridge for the browser extension (Native Messaging, D-057): started by the browser.
+[[bin]]
+name = "glacierpane-browser"
+path = "src/bin/glacierpane-browser.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-dialog = "2"
+# Clipboard (`clipboard.write`, D-054); Wayland directly, otherwise X11.
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+glacierpane-buffer = { path = "../../../libraries/buffer" }
+
+# Tray icon (`tray.set`): on Linux StatusNotifierItem directly (left click shows the window, right click the menu –
+# Tauri's tray knows no left click there); otherwise Tauri's.
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3", features = ["blocking"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tauri = { version = "2", features = ["image-png", "tray-icon"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+# In debug builds tao (window/keyboard) reports every key without a mapping, e.g. “Couldn't get key from code:
+# AudioVolumeUp” for the volume keys. Harmless; switched off for tao only, our own code keeps the debug checks.
+[profile.dev.package.tao]
+debug-assertions = false

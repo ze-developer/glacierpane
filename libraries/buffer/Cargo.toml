@@ -1,0 +1,16 @@
+[package]
+name = "glacierpane-buffer"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane buffers: shared memory for fast data (format: spec/buffer.md)"
+edition = "2024"
+publish = false
+
+[features]
+# Buffers in memory instead of in files – this is how they run in the browser (WebAssembly).
+# On the desktop only for checking (`just test`; a target folder of its own because the programs would otherwise be
+# built with this version).
+in-memory = []
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+memmap2 = "0.9"

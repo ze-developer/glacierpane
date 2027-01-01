@@ -1,0 +1,19 @@
+{
+  "name": "@glacierpane-examples/live",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "glacierpane": "workspace:*",
+    "glacierpane-buffer": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

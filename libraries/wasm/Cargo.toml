@@ -1,0 +1,22 @@
+[package]
+name = "glacierpane-libraries-wasm"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane libraries in the browser: one WebAssembly module per page (buffers, test signal, audio)"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+glacierpane-buffer = { path = "../buffer", features = ["in-memory"] }
+glacierpane-audio = { path = "../audio", default-features = false }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

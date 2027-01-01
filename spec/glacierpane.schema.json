@@ -1,0 +1,1110 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://glacierpane.eu/protocol/0.2/glacierpane.schema.json",
+  "title": "Glacierpane protocol 0.2",
+  "description": "Messages between the Glacierpane host and an app (via an SDK). One JSON message per line.",
+  "definitions": {
+    "Id": { "type": "integer", "minimum": 1, "description": "Request number; the reply carries it as `re`." },
+    "Color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "description": "Color as a hex value." },
+    "TokenRef": {
+      "title": "TokenRef",
+      "type": "object",
+      "description": "Reference to a theme token, e.g. {\"$token\": \"accent\"}.",
+      "required": ["$token"],
+      "properties": { "$token": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
+      "additionalProperties": false
+    },
+    "Handler": {
+      "title": "Handler",
+      "type": "object",
+      "description": "Callback of the app. The SDK assigns the id; the host reports that it was triggered with a `handler` event.",
+      "required": ["$handler"],
+      "properties": { "$handler": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "BufferRef": {
+      "title": "BufferRef",
+      "type": "object",
+      "description": "Reference to a buffer (format: spec/buffer.md, D-020). The data does not flow through the protocol; the host reads it itself from the buffer.",
+      "required": ["$buffer"],
+      "properties": { "$buffer": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "Name of the buffer." } },
+      "additionalProperties": false
+    },
+    "DataRef": {
+      "title": "DataRef",
+      "type": "object",
+      "description": "Reference to a dataset the app has sent with `data.set` (D-023). This way large data is not in the UI tree; the host keeps the dataset until the app replaces it.",
+      "required": ["$data"],
+      "properties": {"$data": {"$ref": "#/definitions/DataName"}},
+      "additionalProperties": false
+    },
+    "BlobName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Name of a data block (D-032): bytes the app gives to the host from its memory, e.g. an audio file. spec/datablocks.md describes where it is stored; the host finds it only by its name. Capability \"blobs\"."
+    },
+    "DataName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+      "description": "Name of a dataset."
+    },
+    "FilePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Absolute path of a file on the app's computer, e.g. an image (png, jpg, webp, gif, bmp). The host reads the file itself."
+    },
+    "Length": {
+      "description": "Pixels (number), percent (\"50%\") or \"auto\".",
+      "anyOf": [
+        { "type": "number", "minimum": 0 },
+        { "type": "string", "pattern": "^(auto|[0-9]+(\\.[0-9]+)?%)$" },
+        { "$ref": "#/definitions/TokenRef" }
+      ]
+    },
+    "Space": {
+      "description": "Spacing in pixels: all sides, [vertical, horizontal] or [top, right, bottom, left].",
+      "anyOf": [
+        { "type": "number", "minimum": 0 },
+        { "type": "array", "items": { "type": "number", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
+        { "type": "array", "items": { "type": "number", "minimum": 0 }, "minItems": 4, "maxItems": 4 },
+        { "$ref": "#/definitions/TokenRef" }
+      ]
+    },
+    "ColorValue": { "anyOf": [{ "$ref": "#/definitions/Color" }, { "$ref": "#/definitions/TokenRef" }] },
+    "Style": {
+      "title": "Style",
+      "type": "object",
+      "description": "Backend-neutral style vocabulary (level 0). No CSS.",
+      "properties": {
+        "width": { "$ref": "#/definitions/Length" },
+        "height": { "$ref": "#/definitions/Length" },
+        "minWidth": { "$ref": "#/definitions/Length" },
+        "maxWidth": { "$ref": "#/definitions/Length" },
+        "minHeight": { "$ref": "#/definitions/Length" },
+        "maxHeight": { "$ref": "#/definitions/Length" },
+        "grow": { "type": "number", "minimum": 0, "description": "Share of the free space in the parent container." },
+        "shrink": { "type": "number", "minimum": 0 },
+        "padding": { "$ref": "#/definitions/Space" },
+        "gap": { "anyOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/TokenRef" }] },
+        "align": { "enum": ["start", "center", "end", "stretch"], "description": "Alignment across the main axis." },
+        "justify": { "enum": ["start", "center", "end", "between"], "description": "Distribution along the main axis." },
+        "background": { "$ref": "#/definitions/ColorValue" },
+        "foreground": { "$ref": "#/definitions/ColorValue" },
+        "border": { "$ref": "#/definitions/ColorValue", "description": "1px border in this color." },
+        "borderBottom": { "$ref": "#/definitions/ColorValue" },
+        "borderTop": { "$ref": "#/definitions/ColorValue" },
+        "radius": { "anyOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/TokenRef" }] },
+        "fontSize": { "anyOf": [{ "type": "number", "minimum": 1 }, { "$ref": "#/definitions/TokenRef" }] },
+        "fontWeight": { "enum": ["normal", "medium", "bold"] },
+        "overflow": { "enum": ["visible", "hidden", "scroll"] }
+      },
+      "additionalProperties": false
+    },
+    "Node": {
+      "title": "Node",
+      "type": "object",
+      "description": "An element of the UI tree.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["Column", "Row", "Spacer", "Separator", "Card", "Label", "Icon", "Button", "TextField", "Checkbox", "Tabs", "DragRegion", "WindowControls", "Table", "Chart", "Trend", "GroupedList", "ProgressBar", "Dialog", "Player", "TextCompare", "Barcode", "Image", "ZoomView", "TitleBar", "Panel", "PanelActions", "FileField", "Status", "SettingsPage", "SettingsSection"]
+        },
+        "key": { "type": "string", "description": "Stable identity among siblings." },
+        "props": { "type": "object" },
+        "style": { "$ref": "#/definitions/Style" },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/Node" } }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "Label" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/LabelProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Icon" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/IconProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Button" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/ButtonProps" } } } },
+        { "if": { "properties": { "type": { "const": "TextField" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/TextFieldProps" } } } },
+        { "if": { "properties": { "type": { "const": "Checkbox" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/CheckboxProps" } } } },
+        { "if": { "properties": { "type": { "const": "Tabs" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/TabsProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "DragRegion" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/DragRegionProps" } } } },
+        { "if": { "properties": { "type": { "const": "Table" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/TableProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Chart" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/ChartProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Trend" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/TrendProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "GroupedList" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/GroupedListProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "ProgressBar" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/ProgressBarProps" } } } },
+        { "if": { "properties": { "type": { "const": "Dialog" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/DialogProps" } } } },
+        { "if": { "properties": { "type": { "const": "Player" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/PlayerProps" } } } },
+        { "if": { "properties": { "type": { "const": "TextCompare" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/TextCompareProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Barcode" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/BarcodeProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Image" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/ImageProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "ZoomView" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/ZoomViewProps" } } } },
+        { "if": { "properties": { "type": { "const": "Card" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/CardProps" } } } },
+        { "if": { "properties": { "type": { "const": "TitleBar" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/TitleBarProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "FileField" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/FileFieldProps" } } } },
+        { "if": { "properties": { "type": { "const": "Status" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/StatusProps" } } } },
+        { "if": { "properties": { "type": { "const": "SettingsPage" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/SettingsPageProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "SettingsSection" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/SettingsSectionProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "const": "Panel" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/PanelProps" } }, "required": ["props"] } },
+        { "if": { "properties": { "type": { "enum": ["Spacer", "Separator", "WindowControls", "Row", "PanelActions"] } } }, "then": { "properties": { "props": { "type": "object", "maxProperties": 0 } } } },
+        { "if": { "properties": { "type": { "const": "Column" } } }, "then": { "properties": { "props": { "$ref": "#/definitions/ColumnProps" } } } },
+        { "if": { "properties": { "type": { "enum": ["Spacer", "Separator", "Label", "Icon", "Button", "TextField", "Checkbox", "Tabs", "WindowControls", "Table", "Chart", "Trend", "GroupedList", "ProgressBar", "Player", "TextCompare", "Barcode", "Image"] } } }, "then": { "properties": { "children": false } } }
+      ]
+    },
+    "IconName": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Glacierpane-Iconname in kebab-case, z. B. \"save\", \"folder-open\"." },
+    "LabelProps": {
+      "title": "LabelProps",
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "variant": { "enum": ["body", "muted", "caption", "heading", "title"], "default": "body" }
+      },
+      "additionalProperties": false
+    },
+    "IconProps": {
+      "title": "IconProps",
+      "type": "object",
+      "required": ["name"],
+      "properties": { "name": { "$ref": "#/definitions/IconName" }, "size": { "type": "number", "minimum": 8 } },
+      "additionalProperties": false
+    },
+    "ButtonProps": {
+      "title": "ButtonProps",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "icon": { "$ref": "#/definitions/IconName" },
+        "variant": { "enum": ["primary", "secondary", "ghost", "danger"], "default": "secondary" },
+        "disabled": { "type": "boolean" },
+        "tooltip": { "type": "string" },
+        "command": { "type": "string", "description": "Triggers this command (the state comes from the command)." },
+        "onClick": { "$ref": "#/definitions/Handler" }
+      },
+      "additionalProperties": false
+    },
+    "TextFieldProps": {
+      "title": "TextFieldProps",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "label": { "type": "string" },
+        "disabled": { "type": "boolean" },
+        "readOnly": { "type": "boolean", "description": "Read only: text can be selected and copied but not changed (e.g. a file path)." },
+        "multiline": { "type": "boolean", "default": false, "description": "Several lines (text for editing): Enter makes a new line, onSubmit is not sent. Height via the style (height, grow)." },
+        "secret": { "type": "boolean", "default": false, "description": "Secret (password): hidden, characters of equal width, no spell checking; browser and system do not remember it. Not together with multiline." },
+        "revealed": { "type": "boolean", "default": false, "description": "Only with secret: show the text (if the app controls that itself; otherwise revealable)." },
+        "revealable": { "type": "boolean", "default": false, "description": "Only with secret: an eye in the field with which the user shows and hides the text (D-065). The host holds the state; it starts with revealed and is hidden again when the app clears the field." },
+        "autoFocus": { "type": "boolean", "default": false, "description": "Gets the keyboard focus as soon as the field appears (once, not at every render) – unless the user is typing in another field." },
+        "onChange": { "$ref": "#/definitions/Handler", "description": "Payload: {\"value\": string}" },
+        "onSubmit": { "$ref": "#/definitions/Handler", "description": "Enter pressed. Payload: {\"value\": string}" }
+      },
+      "additionalProperties": false
+    },
+    "CheckboxProps": {
+      "title": "CheckboxProps",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "checked": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "onChange": { "$ref": "#/definitions/Handler", "description": "Payload: {\"checked\": boolean}" }
+      },
+      "additionalProperties": false
+    },
+    "TabsProps": {
+      "title": "TabsProps",
+      "type": "object",
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label"],
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "icon": { "$ref": "#/definitions/IconName" },
+              "closable": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "active": { "type": "string" },
+        "variant": { "enum": ["line", "pill", "titlebar"], "default": "line" },
+        "onSelect": { "$ref": "#/definitions/Handler", "description": "Payload: {\"id\": string}" },
+        "onClose": { "$ref": "#/definitions/Handler", "description": "Payload: {\"id\": string}" }
+      },
+      "additionalProperties": false
+    },
+    "DragRegionProps": {
+      "title": "DragRegionProps",
+      "type": "object",
+      "properties": {
+        "doubleClick": { "enum": ["maximize", "none"], "default": "maximize" }
+      },
+      "additionalProperties": false
+    },
+    "CellValue": { "description": "Content of a table cell.", "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "null" }] },
+    "TableColumn": {
+      "title": "TableColumn",
+      "type": "object",
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "kind": { "enum": ["text", "number", "date"], "default": "text", "description": "Kind of the values: determines alignment, input and display. \"date\": values as \"YYYY-MM-DD\", shown in the notation of the system; for now not editable." },
+        "editable": { "type": "boolean", "default": false },
+        "width": { "$ref": "#/definitions/Length", "description": "Fixed width; without it the columns share the space." },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 10, "description": "Decimal places for kind \"number\"." }
+      },
+      "additionalProperties": false
+    },
+    "TableRow": {
+      "title": "TableRow",
+      "type": "object",
+      "required": ["id", "cells"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Stable id of the row." },
+        "cells": { "type": "object", "additionalProperties": { "$ref": "#/definitions/CellValue" }, "description": "Column ID → Value." }
+      },
+      "additionalProperties": false
+    },
+    "TableProps": {
+      "title": "TableProps",
+      "type": "object",
+      "description": "Small table, rows directly in the UI tree (at most 1000). Large tables will come later via data sources.",
+      "required": ["columns", "rows"],
+      "properties": {
+        "columns": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/TableColumn" } },
+        "rows": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/definitions/TableRow" } },
+        "onEdit": { "$ref": "#/definitions/Handler", "description": "Cell changed. Payload: {\"row\": string, \"column\": string, \"value\": string | number | null}" },
+        "selected": { "type": "string", "description": "Id of the selected row. If it is changed from outside, the table scrolls to it." },
+        "onSelect": { "$ref": "#/definitions/Handler", "description": "Row clicked or chosen with the keyboard. Payload: {\"row\": string}" }
+      },
+      "additionalProperties": false
+    },
+    "ChartItem": {
+      "title": "ChartItem",
+      "type": "object",
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "number", "minimum": 0 },
+        "color": { "$ref": "#/definitions/ColorValue", "description": "If not given: chart colors of the theme (chart-1 … chart-8)." }
+      },
+      "additionalProperties": false
+    },
+    "ChartProps": {
+      "title": "ChartProps",
+      "type": "object",
+      "description": "Chart with a few values directly in the UI tree (at most 200).",
+      "required": ["kind", "items"],
+      "properties": {
+        "kind": { "enum": ["pie", "donut"], "description": "Kind of chart. Others (bar, line …) will follow." },
+        "items": { "type": "array", "maxItems": 200, "items": { "$ref": "#/definitions/ChartItem" } },
+        "title": { "type": "string" },
+        "legend": { "type": "boolean", "default": true },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 10, "description": "Decimal places of the values in legend and tooltip." }
+      },
+      "additionalProperties": false
+    },
+    "IsoDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Date as YYYY-MM-DD." },
+    "TrendPoint": {
+      "title": "TrendPoint",
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "anyOf": [{ "type": "number" }, { "$ref": "#/definitions/IsoDate" }], "description": "Number (xKind \"number\") or date (xKind \"date\")." },
+        "y": { "type": ["number", "null"], "description": "null = gap in the line." }
+      },
+      "additionalProperties": false
+    },
+    "TrendSeries": {
+      "title": "TrendSeries",
+      "type": "object",
+      "required": ["id"],
+      "description": "A line: either fixed points (`points`) or live from a buffer (`live`). A live buffer needs at least 2 dimensions: dimension 0 = x, dimension 1 = y (only xKind \"number\"). The host shows at most one state per frame; live lines have no point events.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "color": { "$ref": "#/definitions/ColorValue", "description": "If not given: chart-1, chart-2 … in order." },
+        "points": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/definitions/TrendPoint" } },
+        "live": { "$ref": "#/definitions/BufferRef" },
+        "liveLast": { "type": "integer", "minimum": 1, "description": "Ring buffer: show only the newest n rows (if not given: all)." }
+      },
+      "oneOf": [
+        { "properties": { "points": true }, "required": ["points"] },
+        { "properties": { "live": true }, "required": ["live"] }
+      ],
+      "additionalProperties": false
+    },
+    "ViewRange": {
+      "title": "ViewRange",
+      "type": "object",
+      "description": "Shown range of an axis in data values.",
+      "required": ["min", "max"],
+      "properties": { "min": { "type": "number" }, "max": { "type": "number" } },
+      "additionalProperties": false
+    },
+    "ViewFollow": {
+      "title": "ViewFollow",
+      "type": "object",
+      "description": "x range that follows the end of the data: the newest value is always on the right, the width `width` is shown. The host computes this anew in every frame (only it sees the data).",
+      "required": ["width", "anchor"],
+      "properties": { "width": { "type": "number", "exclusiveMinimum": 0 }, "anchor": { "const": "end" } },
+      "additionalProperties": false
+    },
+    "TrendPointRef": {
+      "title": "TrendPointRef",
+      "type": "object",
+      "required": ["series", "index"],
+      "properties": { "series": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } },
+      "additionalProperties": false
+    },
+    "TrendProps": {
+      "title": "TrendProps",
+      "type": "object",
+      "description": "Line chart over numbers or days. Lines (series) and points are objects with events. The host only reports what the user does; what follows from that (e.g. whether and how a dragged point moves) is decided by the app, which sends new values.",
+      "required": ["series"],
+      "properties": {
+        "series": { "type": "array", "maxItems": 20, "items": { "$ref": "#/definitions/TrendSeries" } },
+        "xKind": { "enum": ["number", "date"], "default": "number" },
+        "title": { "type": "string" },
+        "xMin": { "type": "number", "description": "Fixed lower limit of the x axis (only xKind \"number\"); otherwise automatic." },
+        "xMax": { "type": "number", "description": "Fixed upper limit of the x axis (only xKind \"number\"); otherwise automatic." },
+        "yMin": { "type": "number", "description": "Fixed lower limit of the y axis; otherwise automatic." },
+        "yMax": { "type": "number", "description": "Fixed upper limit of the y axis; otherwise automatic." },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 10, "description": "Decimal places in axis and tooltip." },
+        "area": { "type": "boolean", "default": true, "description": "Color the area below the line." },
+        "tooltip": { "type": "boolean", "default": true, "description": "Tooltip with x and y above the point under the mouse." },
+        "selected": { "$ref": "#/definitions/TrendPointRef", "description": "Highlighted point." },
+        "paused": { "type": "boolean", "default": false, "description": "Pause live lines: the state shown last stays, the host stops reading the buffer." },
+        "xView": { "anyOf": [{ "$ref": "#/definitions/ViewRange" }, { "$ref": "#/definitions/ViewFollow" }], "description": "Shown x range (only xKind \"number\"). Takes precedence over xMin/xMax. If not given: all data." },
+        "yView": { "$ref": "#/definitions/ViewRange" },
+        "onViewGesture": { "$ref": "#/definitions/Handler", "description": "If it is set, the view can be controlled with the mouse wheel, dragging and two fingers (D-021, D-047). The host changes nothing itself; it reports the gesture, the app (usually the default view of its SDK) answers with a new xView/yView. Payload: {\"kind\": \"wheel\" | \"pinch\" | \"drag\" | \"reset\", \"phase\": \"start\" | \"move\" | \"end\" (only drag and pinch), \"area\": \"plot\" | \"x-axis\" | \"y-axis\", \"pixel\": {x, y} (relative to the plot area, top left), \"value\": {x, y} (data values under the mouse), \"plot\": {width, height} (pixels), \"view\": {x: [min, max], y: [min, max]} (currently shown), \"data\": {x: [min, max] | null, y: [min, max] | null} (existing data, for live lines at this moment), \"wheel\": number (only wheel; notches, > 0 = turned away from the user), \"fingers\": [{x, y}, {x, y}] (only pinch; position of the two fingers like pixel, pixel and value are then their center; the app computes what x and y zoom from that), \"start\": {pixel, value, view, fingers (only pinch)} (only drag and pinch: state at the start), \"paused\": boolean}. Dragging starts only on free area or at the axis labels, not on points; at most one move per frame. Double click → reset." },
+        "onPointHover": { "$ref": "#/definitions/Handler", "description": "Mouse over a point or away from it. Payload: {\"series\": string, \"index\": number, \"x\", \"y\"} or {\"series\": null, \"index\": null}" },
+        "onPointClick": { "$ref": "#/definitions/Handler", "description": "Payload: {\"series\": string, \"index\": number, \"x\", \"y\"} (values of the point)" },
+        "onPointDrag": { "$ref": "#/definitions/Handler", "description": "If it is set, points can be dragged. Payload: {\"phase\": \"start\" | \"move\" | \"end\", \"series\": string, \"index\": number, \"x\", \"y\"} – x/y is the mouse position in data values (with xKind \"date\" the nearest day). While dragging the axes stay fixed; at most one \"move\" per frame." },
+        "onSeriesHover": { "$ref": "#/definitions/Handler", "description": "Mouse over a line or away from it. Payload: {\"series\": string | null}" },
+        "onSeriesClick": { "$ref": "#/definitions/Handler", "description": "Payload: {\"series\": string}" }
+      },
+      "additionalProperties": false
+    },
+    "GroupedListItem": {
+      "title": "GroupedListItem",
+      "type": "object",
+      "required": ["id", "title"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable id, unique in the whole list (not only in the group)."},
+        "number": {"type": "string", "maxLength": 12, "description": "Short text before the title, e.g. \"3.\" (number in the album)."},
+        "title": {"type": "string"},
+        "subtitle": {"type": "string", "description": "Extra text after the title, shown weaker."},
+        "meta": {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Values on the right in columns (widths: `metaWidths` of the list), e.g. duration and size."}
+      },
+      "additionalProperties": false
+    },
+    "GroupedListGroup": {
+      "title": "GroupedListGroup",
+      "type": "object",
+      "required": ["id", "title", "items"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Stable id of the group."},
+        "title": {"type": "string"},
+        "subtitle": {"type": "string", "description": "Extra text after the title, shown weaker."},
+        "image": {"$ref": "#/definitions/FilePath", "description": "Image of the group (e.g. album cover): large to the left of the items when open, small in the header when closed."},
+        "meta": {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Values on the right in the header, in the same columns as for the items."},
+        "index": {"type": "string", "minLength": 1, "maxLength": 2, "description": "Character for the jump bar (e.g. \"S\"). If not given, the group does not appear there."},
+        "items": {"type": "array", "maxItems": 20000, "items": {"$ref": "#/definitions/GroupedListItem"}}
+      },
+      "additionalProperties": false
+    },
+    "MenuEntry": {
+      "title": "MenuEntry",
+      "description": "Entry of a context menu: a command (id, label) or a separator ({\"separator\": true}).",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["id", "label"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1, "description": "Reported when chosen."},
+            "label": {"type": "string"},
+            "icon": {"$ref": "#/definitions/IconName"},
+            "disabled": {"type": "boolean", "default": false},
+            "hint": {"type": "string", "description": "Small next to it on the right, e.g. a shortcut (“Del”)."}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["separator"],
+          "properties": {"separator": {"const": true}},
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ListAction": {
+      "title": "ListAction",
+      "type": "object",
+      "required": ["icon"],
+      "properties": {
+        "icon": {"$ref": "#/definitions/IconName"},
+        "label": {"type": "string", "description": "Tooltip when hovering."}
+      },
+      "additionalProperties": false
+    },
+    "GroupedListSelection": {
+      "title": "GroupedListSelection",
+      "type": "object",
+      "required": ["group"],
+      "properties": {
+        "group": {"type": "string"},
+        "item": {"type": ["string", "null"], "description": "null or missing = header of the group."}
+      },
+      "additionalProperties": false
+    },
+    "GroupedListProps": {
+      "title": "GroupedListProps",
+      "type": "object",
+      "description": "List of groups (e.g. albums) with items (e.g. songs). Groups can be opened and closed; items can be marked (e.g. “in the playlist”) and have an action (button on the right, e.g. +/−). The host draws only the visible part, even with many thousand items. The app decides what an action does (D-019).",
+      "required": ["groups"],
+      "properties": {
+        "groups": {"anyOf": [{"type": "array", "maxItems": 1000, "items": {"$ref": "#/definitions/GroupedListGroup"}}, {"$ref": "#/definitions/DataRef"}], "description": "Groups directly (at most 1000) or as a dataset of kind \"groups\" (`data.set`)."},
+        "dimmed": {"anyOf": [{"type": "array", "maxItems": 2000, "items": {"type": "string"}}, {"$ref": "#/definitions/DataRef"}], "description": "Ids of items shown muted (half transparent, e.g. “hidden”) – directly or as a dataset of kind \"ids\". If all items of a group are muted, its header is too."},
+        "marked": {"anyOf": [{"type": "array", "maxItems": 2000, "items": {"type": "string"}}, {"$ref": "#/definitions/DataRef"}], "description": "Ids of marked items – directly or as a dataset of kind \"ids\". A group counts as marked if all its items are marked, as partly marked if some are (the host then shows e.g. “3/7”)."},
+        "expandAll": {"type": "boolean", "default": false, "description": "Basic state of all groups: open (true) or closed (false)."},
+        "toggled": {"type": "array", "items": {"type": "string"}, "description": "Groups that differ from the basic state. The host opens or closes nothing itself: it reports `onToggle`, the app sends the new state."},
+        "selected": {"$ref": "#/definitions/GroupedListSelection", "description": "Selected row. Changed from outside → the list scrolls to it."},
+        "current": {"type": "string", "description": "Id of the “running” item (e.g. the song that is playing); an icon replaces the number."},
+        "currentIcon": {"$ref": "#/definitions/IconName", "description": "Icon for `current` (default \"volume-2\")."},
+        "action": {"$ref": "#/definitions/ListAction", "description": "Button on the right in rows that are not marked (appears when hovering)."},
+        "markedAction": {"$ref": "#/definitions/ListAction", "description": "Button on the right in marked rows. Otherwise marked rows show a check mark there."},
+        "metaWidths": {"type": "array", "maxItems": 4, "items": {"type": "number", "minimum": 0}, "description": "Widths of the columns for `meta` in pixels, from left to right."},
+        "indexBar": {"type": "boolean", "default": false, "description": "Jump bar on the right (A–Z, #) from `index` of the groups; a click scrolls to the first matching group."},
+        "empty": {"type": "string", "description": "Text when there are no groups."},
+        "groupImages": {"type": "boolean", "default": true, "description": "Show images of the groups (large on the left when open, small in the header when closed; a placeholder without `image`). false: no image, the items are equally indented below the header (e.g. folders with files)."},
+        "onToggle": {"$ref": "#/definitions/Handler", "description": "Opening or closing a group requested (arrow, arrow keys). Payload: {\"group\": string, \"expanded\": boolean} – the requested new state."},
+        "onSelect": {"$ref": "#/definitions/Handler", "description": "Row clicked or chosen with the keyboard. Payload: {\"group\": string, \"item\": string | null}"},
+        "onAction": {"$ref": "#/definitions/Handler", "description": "Button `action`/`markedAction` clicked. Payload: {\"group\": string, \"item\": string | null, \"marked\": boolean} (state of the row before the click; a partly marked group counts as not marked)."},
+        "keys": {"type": "array", "maxItems": 20, "items": {"type": "string", "pattern": "^((Ctrl|Alt|Shift)\\+)*[A-Za-z0-9]+$"}, "description": "Keys the list reports instead of handling them itself, e.g. [\"Delete\", \"Shift+Delete\"]. Notation: modifiers in the order Ctrl, Alt, Shift, then the name of the key (Delete, Backspace, Insert, Space, F2, A …)."},
+        "onKey": {"$ref": "#/definitions/Handler", "description": "A key from `keys` was pressed while the list has the focus. Payload: {\"key\": string, \"group\": string | null, \"item\": string | null, \"marked\": boolean} – the selected row (group null: no selection)."},
+        "onActivate": {"$ref": "#/definitions/Handler", "description": "Double click or Enter on a row. Payload: {\"group\": string, \"item\": string | null, \"marked\": boolean}"},
+        "itemMenu": {"type": "array", "maxItems": 30, "items": {"$ref": "#/definitions/MenuEntry"}, "description": "Context menu of an item (right click, context menu key, Shift+F10). The row is selected at the same time (`onSelect`). Without it: no menu."},
+        "groupMenu": {"type": "array", "maxItems": 30, "items": {"$ref": "#/definitions/MenuEntry"}, "description": "Context menu of a group header, like `itemMenu`."},
+        "onMenu": {"$ref": "#/definitions/Handler", "description": "Entry from `itemMenu`/`groupMenu` chosen. Payload: {\"id\": string, \"group\": string, \"item\": string | null, \"marked\": boolean}"}
+      },
+      "additionalProperties": false
+    },
+    "ProgressSegment": {
+      "title": "ProgressSegment",
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": {"type": "number", "minimum": 0, "description": "Share of the whole (0 … 1)."},
+        "label": {"type": "string", "description": "Tooltip when hovering."},
+        "color": {"$ref": "#/definitions/ColorValue", "description": "If not given: chart-1, chart-2 … in order."}
+      },
+      "additionalProperties": false
+    },
+    "ProgressBarProps": {
+      "title": "ProgressBarProps",
+      "type": "object",
+      "description": "Progress (`value`) or usage in segments (`segments`, e.g. storage space). Without both: indeterminate progress (runs back and forth).",
+      "properties": {
+        "value": {"type": "number", "minimum": 0, "maximum": 1},
+        "segments": {"type": "array", "maxItems": 12, "items": {"$ref": "#/definitions/ProgressSegment"}},
+        "tone": {"enum": ["accent", "danger", "muted"], "default": "accent", "description": "Color of `value`."},
+        "label": {"type": "string", "description": "Tooltip when hovering (e.g. \"45%\")."}
+      },
+      "additionalProperties": false
+    },
+    "DialogProps": {
+      "title": "DialogProps",
+      "type": "object",
+      "description": "Modal dialog above the window; the content is the children. It is open as long as it is in the tree. Escape, a click outside and ✕ report `onClose` – the app closes it by no longer sending it.",
+      "properties": {
+        "title": {"type": "string"},
+        "width": {"type": "number", "minimum": 200, "description": "Width in pixels (default 440)."},
+        "onClose": {"$ref": "#/definitions/Handler", "description": "Closing requested. Payload: {}"}
+      },
+      "additionalProperties": false
+    },
+    "TitleBarProps": {
+      "title": "TitleBarProps",
+      "type": "object",
+      "description": "Title bar of the window (D-065): icon, title, subtitle, then the children (buttons, tabs …), then the window buttons where there are any. The window can be dragged by the empty space, double click maximizes. Without a Spacer among the children they are on the right.",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string", "description": "Extra text in pale type, e.g. the open file." },
+        "icon": { "$ref": "#/definitions/IconName" }
+      },
+      "additionalProperties": false
+    },
+    "FileFieldProps": {
+      "title": "FileFieldProps",
+      "type": "object",
+      "description": "Field for choosing a file or a folder (D-067): shows the path, next to it the button that opens the file dialog. The host opens the dialog itself and only reports the choice; paths as with dialog.open.",
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string", "description": "Chosen path; empty = nothing chosen." },
+        "placeholder": { "type": "string" },
+        "buttonLabel": { "type": "string", "minLength": 1, "description": "Label of the button; if not given, the host chooses it." },
+        "kind": { "enum": ["file", "folder", "save"], "default": "file", "description": "As with dialog.open." },
+        "title": { "type": "string", "description": "Title of the dialog." },
+        "directory": { "type": "string", "description": "Folder in which the dialog starts." },
+        "fileName": {"type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$", "description": "Only save: suggested file name, e.g. \"values.csv\"."},
+        "filters": {"type": "array", "items": {"type": "object", "required": ["name", "extensions"], "properties": {"name": {"type": "string"}, "extensions": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z0-9]+$"}}}, "additionalProperties": false}},
+        "places": {"type": "array", "maxItems": 64, "items": {"type": "object", "required": ["name", "path"], "properties": {"name": {"type": "string", "minLength": 1}, "path": {"$ref": "#/definitions/FilePath"}}, "additionalProperties": false}},
+        "clearable": { "type": "boolean", "default": false, "description": "Button ✕ for clearing while something is chosen." },
+        "disabled": { "type": "boolean", "default": false },
+        "onChange": { "$ref": "#/definitions/Handler", "description": "Chosen or cleared. Payload: {\"value\": string}; cancelling reports nothing." }
+      },
+      "additionalProperties": false
+    },
+    "StatusProps": {
+      "title": "StatusProps",
+      "type": "object",
+      "description": "What is running or went wrong (D-067): progress with text (busy), below it the error (error). Without both it takes no room.",
+      "properties": {
+        "busy": { "type": "string", "minLength": 1, "description": "Running at the moment, e.g. \"Opening the file …\"." },
+        "value": { "type": "number", "minimum": 0, "maximum": 1, "description": "Progress for busy; indeterminate if not given." },
+        "error": { "type": "string", "minLength": 1 },
+        "onDismiss": { "$ref": "#/definitions/Handler", "description": "The user closes the error (✕). Payload: {}" }
+      },
+      "additionalProperties": false
+    },
+    "SettingsPageProps": {
+      "title": "SettingsPageProps",
+      "type": "object",
+      "description": "Settings page (D-067): heading, a back button if wanted, below it, scrollable and in a readable width, the children (usually SettingsSection).",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "onBack": { "$ref": "#/definitions/Handler", "description": "Back button pressed; there is none without a handler. Payload: {}" }
+      },
+      "additionalProperties": false
+    },
+    "SettingsSectionProps": {
+      "title": "SettingsSectionProps",
+      "type": "object",
+      "description": "Section of settings (D-067): heading, explanation, then the children. On a page a card, in a dialog without a frame.",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "text": { "type": "string", "description": "Explanation in pale type." },
+        "icon": { "$ref": "#/definitions/IconName" }
+      },
+      "additionalProperties": false
+    },
+    "PanelProps": {
+      "title": "PanelProps",
+      "type": "object",
+      "description": "Panel with a header (D-065): title, extra text, on the right the buttons from the child PanelActions; below it the other children without padding (lists and tables reach the edge).",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "info": { "type": "string", "description": "Extra text in the header, e.g. \"12 songs\"; shortened when there is little space." }
+      },
+      "additionalProperties": false
+    },
+    "TextCompareProps": {
+      "title": "TextCompareProps",
+      "type": "object",
+      "description": "Two versions of a text side by side, compared line by line (D-050). Equal lines are at the same height, differences are highlighted, both sides scroll together. With `base` (common ancestor, three-way comparison) the host distinguishes who made the change: only left, only right, both the same or both different (conflict). The host computes the comparison; the app decides what becomes of it.",
+      "required": ["left", "right"],
+      "properties": {
+        "left": {"type": "string", "maxLength": 2000000},
+        "right": {"type": "string", "maxLength": 2000000},
+        "base": {"type": "string", "maxLength": 2000000, "description": "Common ancestor of both versions."},
+        "leftTitle": {"type": "string", "description": "Heading on the left, e.g. \"Your version\"."},
+        "rightTitle": {"type": "string", "description": "Heading on the right, e.g. \"In Dropbox\"."}
+      },
+      "additionalProperties": false
+    },
+    "BarcodeProps": {
+      "title": "BarcodeProps",
+      "type": "object",
+      "description": "Barcode or matrix code for scanning (D-059), e.g. on a ticket. The host always draws it dark on light, even in the dark theme. If the value cannot be represented in this format (e.g. wrong check digit), it shows the value as text instead.",
+      "required": ["format", "value"],
+      "properties": {
+        "format": {"enum": ["qr", "aztec", "datamatrix", "pdf417", "code128", "code39", "code93", "codabar", "ean8", "ean13", "upca", "upce", "itf", "itf14"]},
+        "value": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "encoding": {"enum": ["utf-8", "latin1"], "default": "utf-8", "description": "How the text becomes bytes. latin1: one byte per character, also for binary data (characters above U+00FF are then invalid)."},
+        "text": {"type": "string", "description": "Line below the code, e.g. the number for typing in."},
+        "bright": {"type": "boolean", "default": false, "description": "While the code is visible: keep the screen bright and awake. Works with the capability \"display.bright\", otherwise without effect."}
+      },
+      "additionalProperties": false
+    },
+    "ImageProps": {
+      "title": "ImageProps",
+      "type": "object",
+      "description": "Image (D-059) from a file (path) or from the app's memory (blob, data block with png, jpg, webp, gif or bmp). Size via the style (width, height); if one side is missing, it follows the aspect ratio.",
+      "properties": {
+        "path": {"$ref": "#/definitions/FilePath"},
+        "blob": {"$ref": "#/definitions/BlobName"},
+        "alt": {"type": "string", "description": "Description for screen readers."},
+        "fit": {"enum": ["contain", "cover"], "default": "contain", "description": "contain: entirely visible; cover: fills the area, edges cut off."},
+        "bright": {"type": "boolean", "default": false, "description": "As with Barcode: screen bright and awake while the image is visible (e.g. a ticket with a code on it)."}
+      },
+      "oneOf": [
+        {"properties": {"path": true}, "required": ["path"]},
+        {"properties": {"blob": true}, "required": ["blob"]}
+      ],
+      "additionalProperties": false
+    },
+    "ColumnProps": {
+      "title": "ColumnProps",
+      "type": "object",
+      "properties": {
+        "onSwipe": {"$ref": "#/definitions/Handler", "description": "The user has swiped sideways with the finger (D-072), e.g. for paging. Whatever drags or scrolls sideways inside takes precedence; when nested, the innermost Column with onSwipe counts. Payload: {direction: \"left\" | \"right\"} – where the finger went"}
+      },
+      "additionalProperties": false
+    },
+    "CardProps": {
+      "title": "CardProps",
+      "type": "object",
+      "properties": {
+        "onClick": {"$ref": "#/definitions/Handler", "description": "The card can be clicked as a whole, also with Enter (D-061). Buttons and fields inside keep their own behavior. Payload: {}"}
+      },
+      "additionalProperties": false
+    },
+    "ZoomViewProps": {
+      "title": "ZoomViewProps",
+      "type": "object",
+      "description": "Area whose content the user enlarges, shrinks and moves (D-061): two fingers, mouse wheel, keys + − 0, buttons. The content is in the middle; the buttons have their own room below it and never cover it.",
+      "properties": {
+        "zoom": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"const": "fit"}], "description": "Magnification; if missing, it starts at 1 (natural size). \"fit\": so that the content is just entirely visible."},
+        "min": {"type": "number", "exclusiveMinimum": 0, "default": 0.25},
+        "max": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"const": "fit"}], "default": 8, "description": "\"fit\": at most so large that the content is entirely visible (e.g. a code for scanning)."},
+        "onZoom": {"$ref": "#/definitions/Handler", "description": "The user has changed the zoom (reported as soon as it comes to rest). Payload: {zoom}"},
+        "onClick": {"$ref": "#/definitions/Handler", "description": "Click or tap without dragging, also Enter and Escape. Payload: {}"}
+      },
+      "additionalProperties": false
+    },
+    "PlayerProps": {
+      "title": "PlayerProps",
+      "type": "object",
+      "description": "Control bar for a playback (audio, video, animation): image, title, play/pause, position with times. The host plays nothing itself, it reports the use of the controls. While playing it advances the position itself between two messages of the app.",
+      "properties": {
+        "title": {"type": "string"},
+        "subtitle": {"type": "string"},
+        "image": {"$ref": "#/definitions/FilePath"},
+        "position": {"type": "number", "minimum": 0, "description": "Position in seconds."},
+        "duration": {"type": "number", "minimum": 0, "description": "Length in seconds (missing = unknown)."},
+        "playing": {"type": "boolean", "default": false},
+        "disabled": {"type": "boolean", "description": "Nothing loaded: the position cannot be changed."},
+        "onPlay": {"$ref": "#/definitions/Handler", "description": "Play pressed. Payload: {}"},
+        "onPause": {"$ref": "#/definitions/Handler", "description": "Pause pressed. Payload: {}"},
+        "onSeek": {"$ref": "#/definitions/Handler", "description": "Position chosen (click, or dragging ended). Payload: {\"seconds\": number}"},
+        "onPrevious": {"$ref": "#/definitions/Handler", "description": "Previous pressed (no button without a handler). Payload: {}"},
+        "onNext": {"$ref": "#/definitions/Handler", "description": "Next pressed (no button without a handler). Payload: {}"}
+      },
+      "additionalProperties": false
+    },
+    "Command": {
+      "title": "Command",
+      "type": "object",
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]+$" },
+        "label": { "type": "string" },
+        "icon": { "$ref": "#/definitions/IconName" },
+        "shortcut": { "type": "string", "description": "e.g. \"Mod+S\", \"Shift+Alt+F\", \"F5\". Mod = Ctrl (Linux/Windows) or Cmd." },
+        "enabled": { "type": "boolean", "default": true },
+        "checked": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+
+    "AppHello": {
+      "title": "AppHello",
+      "type": "object",
+      "description": "App → host, reply to the host's `hello`.",
+      "required": ["op", "protocol", "sdk", "app"],
+      "properties": {
+        "op": { "const": "hello" },
+        "id": { "$ref": "#/definitions/Id" },
+        "protocol": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "sdk": {
+          "type": "object", "required": ["name", "version"],
+          "properties": { "name": { "type": "string" }, "version": { "type": "string" } },
+          "additionalProperties": false
+        },
+        "app": {
+          "type": "object", "required": ["id", "name"],
+          "properties": { "id": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]+$" }, "name": { "type": "string" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "WindowConfigure": {
+      "title": "WindowConfigure",
+      "type": "object",
+      "required": ["op"],
+      "properties": {
+        "op": { "const": "window.configure" },
+        "id": { "$ref": "#/definitions/Id" },
+        "title": { "type": "string" },
+        "width": { "type": "number", "minimum": 100 },
+        "height": { "type": "number", "minimum": 100 },
+        "minWidth": { "type": "number", "minimum": 100 },
+        "minHeight": { "type": "number", "minimum": 100 },
+        "structure": { "enum": ["bare", "shell"], "default": "bare", "description": "Arrangement: by the app itself (bare) or by the theme (shell, not implemented yet)." },
+        "look": { "enum": ["theme", "raw"], "default": "theme", "description": "Looks from the theme or entirely own tokens (raw, not implemented yet)." },
+        "icon": { "$ref": "#/definitions/FilePath", "description": "Icon of the app (PNG, best 256×256; SVG only for the desktop integration on Linux). The host shows it where the system takes it from the window (Windows, X11), and reports it to the desktop on Linux (D-028)." }
+      },
+      "additionalProperties": false
+    },
+    "WindowRender": {
+      "title": "WindowRender",
+      "type": "object",
+      "description": "Level 0: complete window content. The host compares it with the previous tree.",
+      "required": ["op", "tree"],
+      "properties": {
+        "op": { "const": "window.render" },
+        "id": { "$ref": "#/definitions/Id" },
+        "tree": { "$ref": "#/definitions/Node" }
+      },
+      "additionalProperties": false
+    },
+    "WindowShow": {
+      "title": "WindowShow",
+      "type": "object",
+      "required": ["op"],
+      "properties": { "op": { "const": "window.show" }, "id": { "$ref": "#/definitions/Id" } },
+      "additionalProperties": false
+    },
+    "WindowHide": {
+      "title": "WindowHide",
+      "type": "object",
+      "description": "Hide the window, the app keeps running (e.g. when closing to the tray, 2026-12-19). Only with a visible tray icon (tray.set); otherwise the host minimizes it so that the app stays reachable. Back with window.show or a click on the tray icon.",
+      "required": ["op"],
+      "properties": { "op": { "const": "window.hide" }, "id": { "$ref": "#/definitions/Id" } },
+      "additionalProperties": false
+    },
+    "TraySet": {
+      "title": "TraySet",
+      "type": "object",
+      "description": "Icon of the app in the system's notification area (tray, 2026-12-19): with the icon of the app (window.configure icon). Left click shows the window (like window.show), right click opens the menu; the choice arrives as tray.select. Sending again replaces text and menu; visible false removes the icon. Reply: result {}; error \"unsupported\" without the capability \"tray\".",
+      "required": ["op", "visible"],
+      "properties": {
+        "op": { "const": "tray.set" },
+        "id": { "$ref": "#/definitions/Id" },
+        "visible": { "type": "boolean" },
+        "tooltip": { "type": "string", "maxLength": 256, "description": "Text when hovering (where the system shows it)." },
+        "menu": { "type": "array", "maxItems": 30, "items": { "$ref": "#/definitions/MenuEntry" }, "description": "Menu on right click. Not every system shows icons (icon)." }
+      },
+      "additionalProperties": false
+    },
+    "TraySelectEvent": {
+      "title": "TraySelectEvent",
+      "type": "object",
+      "description": "Host → app: entry of the tray icon's menu chosen (tray.set).",
+      "required": ["event", "id"],
+      "properties": { "event": { "const": "tray.select" }, "id": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "FilesOpenEvent": {
+      "title": "FilesOpenEvent",
+      "type": "object",
+      "description": "Host → app: the user has opened files with this app (D-060): double click, “Open with”, sharing (Android), dragging into the window (desktop, D-063) or a second start with files. When sharing and dragging, other extensions are possible too. Arrives after hello. Read right away: on Android access is often valid only while the app is running. Capability \"files.open\".",
+      "required": ["event", "paths"],
+      "properties": { "event": { "const": "files.open" }, "paths": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/FilePath" } } },
+      "additionalProperties": false
+    },
+    "UrlOpenedEvent": {
+      "title": "UrlOpenedEvent",
+      "type": "object",
+      "description": "Host → app: another app (usually the browser) has opened an address whose scheme this app has registered (D-064), e.g. at the end of a login. Arrives after hello. The address can come from any app: check it before anything happens. Capability \"url.opened\".",
+      "required": ["event", "url"],
+      "properties": { "event": { "const": "url.opened" }, "url": { "type": "string", "pattern": "^[a-z][a-z0-9+.-]*:", "maxLength": 8192 } },
+      "additionalProperties": false
+    },
+    "ThemeSet": {
+      "title": "ThemeSet",
+      "type": "object",
+      "description": "Choose/derive a theme. Fields that are not given keep their value.",
+      "required": ["op"],
+      "properties": {
+        "op": { "const": "theme.set" },
+        "id": { "$ref": "#/definitions/Id" },
+        "mode": { "enum": ["light", "dark", "system"] },
+        "accent": { "$ref": "#/definitions/Color" },
+        "density": { "enum": ["compact", "comfortable"] },
+        "radius": { "enum": ["sharp", "rounded", "round"] },
+        "tokens": {
+          "type": "object",
+          "description": "Override individual tokens (name without prefix).",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": { "anyOf": [{ "type": "number" }, { "$ref": "#/definitions/Color" }] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "CommandsRegister": {
+      "title": "CommandsRegister",
+      "type": "object",
+      "required": ["op", "commands"],
+      "properties": {
+        "op": { "const": "commands.register" },
+        "id": { "$ref": "#/definitions/Id" },
+        "commands": { "type": "array", "items": { "$ref": "#/definitions/Command" } }
+      },
+      "additionalProperties": false
+    },
+    "CommandsUpdate": {
+      "title": "CommandsUpdate",
+      "type": "object",
+      "required": ["op", "command"],
+      "properties": {
+        "op": { "const": "commands.update" },
+        "id": { "$ref": "#/definitions/Id" },
+        "command": { "type": "string" },
+        "label": { "type": "string" },
+        "icon": { "$ref": "#/definitions/IconName" },
+        "enabled": { "type": "boolean" },
+        "checked": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "Quit": {
+      "title": "Quit",
+      "type": "object",
+      "required": ["op"],
+      "properties": { "op": { "const": "quit" }, "id": { "$ref": "#/definitions/Id" } },
+      "additionalProperties": false
+    },
+
+    "DataSet": {
+      "title": "DataSet",
+      "type": "object",
+      "description": "Set or replace a dataset (D-023). Components refer to it with {\"$data\": source}; so large data need not be sent along with every `window.render`. `kind` says what `value` is, and determines the validation.",
+      "required": ["op", "source", "kind", "value"],
+      "properties": {
+        "op": {"const": "data.set"},
+        "id": {"$ref": "#/definitions/Id"},
+        "source": {"$ref": "#/definitions/DataName"},
+        "kind": {"enum": ["groups", "ids"], "description": "groups: groups of a GroupedList; ids: list of ids (e.g. marked items)."},
+        "value": {"type": "array"}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "groups"}}}, "then": {"properties": {"value": {"maxItems": 100000, "items": {"$ref": "#/definitions/GroupedListGroup"}}}}},
+        {"if": {"properties": {"kind": {"const": "ids"}}}, "then": {"properties": {"value": {"maxItems": 1000000, "items": {"type": "string"}}}}}
+      ]
+    },
+    "DialogConfirm": {
+      "title": "DialogConfirm",
+      "type": "object",
+      "description": "Request app → host: question with yes or no (D-065). The host shows it above the window. Reply when the user has chosen: result {\"confirmed\": boolean}; Escape, a click outside and back count as no. If a question is already open, the next one comes after it; the same question (same title and text) again is answered no immediately.",
+      "required": ["op", "id", "title", "confirmLabel"],
+      "properties": {
+        "op": { "const": "dialog.confirm" },
+        "id": { "$ref": "#/definitions/Id" },
+        "title": { "type": "string", "minLength": 1, "description": "The question, e.g. \"Delete the list?\"." },
+        "text": { "type": "string", "description": "What happens then." },
+        "confirmLabel": { "type": "string", "minLength": 1, "description": "Label for yes – what will be done, e.g. \"Delete\"." },
+        "cancelLabel": { "type": "string", "minLength": 1, "description": "Label for no; if not given, the host chooses it." },
+        "danger": { "type": "boolean", "default": false, "description": "Cannot be undone: yes is marked as dangerous, and Enter does not choose it by itself." }
+      },
+      "additionalProperties": false
+    },
+    "DialogOpen": {
+      "title": "DialogOpen",
+      "type": "object",
+      "description": "Request app → host: dialog for choosing files or folders. Reply: result {\"paths\": string[]} (empty = cancelled) – paths the app can read or write; what the user uploads from their computer is stored there afterwards (capability \"dialog.upload\"). If the variant cannot do this, it replies with the error \"unsupported\".",
+      "required": ["op", "id", "kind"],
+      "properties": {
+        "op": {"const": "dialog.open"},
+        "id": {"$ref": "#/definitions/Id"},
+        "kind": {"enum": ["file", "folder", "save"], "description": "file: open file(s); folder: choose a folder; save: target for saving."},
+        "title": {"type": "string"},
+        "multiple": {"type": "boolean", "default": false, "description": "Choose several (only file and folder)."},
+        "directory": {"type": "string", "description": "Folder in which the dialog starts."},
+        "fileName": {"type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$", "description": "Only save: suggested file name, e.g. \"values.csv\"."},
+        "filters": {"type": "array", "items": {"type": "object", "required": ["name", "extensions"], "properties": {"name": {"type": "string"}, "extensions": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z0-9]+$"}}}, "additionalProperties": false}, "description": "Only file/save: file types, e.g. [{\"name\": \"Music\", \"extensions\": [\"mp3\", \"flac\"]}]."},
+        "places": {"type": "array", "maxItems": 64, "items": {"type": "object", "required": ["name", "path"], "properties": {"name": {"type": "string", "minLength": 1}, "path": {"$ref": "#/definitions/FilePath"}}, "additionalProperties": false}, "description": "Places on the app's computer that the dialog offers if this is not the user's computer (interface in the browser, app on a server; capability \"dialog.places\"). The user sees only these folders and what is in them. A dialog that shows the user's own files (desktop) may ignore them."}
+      },
+      "additionalProperties": false
+    },
+    "UrlOpen": {
+      "title": "UrlOpen",
+      "type": "object",
+      "description": "Request app → host: open an address in the user's browser (e.g. a login page, D-049). Only http and https. Reply: result {} as soon as the browser has started; error \"blocked\": the browser prevented opening it (pop-up blocker) – the app then shows the address itself; \"unsupported\": the variant cannot do it (capability \"url.open\" missing).",
+      "required": ["op", "id", "url"],
+      "properties": {
+        "op": {"const": "url.open"},
+        "id": {"$ref": "#/definitions/Id"},
+        "url": {"type": "string", "pattern": "^https?://[^\\s]+$", "maxLength": 8192}
+      },
+      "additionalProperties": false
+    },
+    "ClipboardWrite": {"title": "ClipboardWrite", "type": "object", "description": "Request app → host (D-054): put text into the user's clipboard. sensitive: a secret (password) – the host asks the system not to add it to the clipboard history and not to show it (Android: preview hidden). clearAfter: clear after this many seconds if the same text is still in it. Reply: result {}; error \"unsupported\" (capability \"clipboard\" missing), \"failed\".", "required": ["op", "id", "text"], "properties": {"op": {"const": "clipboard.write"}, "id": {"$ref": "#/definitions/Id"}, "text": {"type": "string", "maxLength": 1048576}, "sensitive": {"type": "boolean", "default": false}, "clearAfter": {"type": "integer", "minimum": 1, "maximum": 3600, "description": "Seconds until clearing; without it: stays."}}, "additionalProperties": false},
+    "SecretPrompt": {"title": "SecretPrompt", "type": "object", "description": "What the system shows when confirming (Android: dialog for fingerprint or face).", "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200}, "subtitle": {"type": "string", "maxLength": 400}, "cancel": {"type": "string", "minLength": 1, "maxLength": 40, "description": "Label of the cancel button (default depends on the system)."}}, "additionalProperties": false},
+    "SecretCheck": {"title": "SecretCheck", "type": "object", "description": "Request app → host: can this device hand out secrets only after confirmation by the user (fingerprint, face)? Reply: result {\"available\": boolean, \"reason\"?: \"no-hardware\" | \"none-enrolled\" | \"unsupported\"} – none-enrolled: the device can do it, but the user has not set up anything.", "required": ["op", "id"], "properties": {"op": {"const": "secret.check"}, "id": {"$ref": "#/definitions/Id"}}, "additionalProperties": false},
+    "SecretStore": {"title": "SecretStore", "type": "object", "description": "Request app → host (D-051): store a secret (e.g. a master password) at the user's place, encrypted with a key in the secure storage of the device that can only be used after confirmation by the user (`prompt`). An existing one with the same name is replaced. Reply: result {}; error \"cancelled\" (the user cancelled), \"unavailable\" (nothing set up), \"unsupported\" (capability \"secret\" missing).", "required": ["op", "id", "name", "value", "prompt"], "properties": {"op": {"const": "secret.store"}, "id": {"$ref": "#/definitions/Id"}, "name": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$", "description": "Name of the secret, unique per app (e.g. \"master-3f9a\")."}, "value": {"type": "string", "maxLength": 4096}, "prompt": {"$ref": "#/definitions/SecretPrompt"}}, "additionalProperties": false},
+    "SecretLoad": {"title": "SecretLoad", "type": "object", "description": "Request app → host (D-051): return a stored secret after confirmation by the user. Reply: result {\"value\": string}; error \"not_found\", \"invalidated\" (the device has discarded the key, e.g. because a new fingerprint was added – the secret is deleted, the app asks again), \"cancelled\", \"unavailable\", \"unsupported\".", "required": ["op", "id", "name", "prompt"], "properties": {"op": {"const": "secret.load"}, "id": {"$ref": "#/definitions/Id"}, "name": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$", "description": "Name of the secret, unique per app (e.g. \"master-3f9a\")."}, "prompt": {"$ref": "#/definitions/SecretPrompt"}}, "additionalProperties": false},
+    "SecretDelete": {"title": "SecretDelete", "type": "object", "description": "Request app → host (D-051): delete a secret and its key (without confirmation). Reply: result {}, even if there was none.", "required": ["op", "id", "name"], "properties": {"op": {"const": "secret.delete"}, "id": {"$ref": "#/definitions/Id"}, "name": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$", "description": "Name of the secret, unique per app (e.g. \"master-3f9a\")."}}, "additionalProperties": false},
+    "AutofillRequestEvent": {"title": "AutofillRequestEvent", "type": "object", "description": "Host → app (D-052): another app or page wants login data (Android: autofill of the system, the user has chosen this app for it and tapped it; desktop: browser extension, D-057). The app shows matching entries or lets the user choose and answers with autofill.fill or autofill.cancel. Only sent with the capability \"autofill\".", "required": ["event", "request", "target", "fields"], "properties": {"event": {"const": "autofill.request"}, "request": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Id of the request for the reply."}, "target": {"type": "object", "description": "What for: package name of the app and/or host name of the page (from the browser). Reported by the system, not by the app itself – the basis for matching.", "properties": {"app": {"type": "string", "minLength": 1, "maxLength": 256}, "appName": {"type": "string", "minLength": 1, "maxLength": 256, "description": "Display name of the app (as on the home screen) if the host knows it. Only for display, e.g. as a suggestion for a name; matching uses app."}, "domain": {"type": "string", "minLength": 1, "maxLength": 256}}, "additionalProperties": false}, "fields": {"type": "array", "maxItems": 2, "items": {"enum": ["username", "password"]}, "description": "Which fields the other app has."}, "entry": {"type": "string", "minLength": 1, "maxLength": 256, "description": "The user has chosen this entry from autofill.offer (added 2026-12-19): answer with autofill.fill without asking back if possible (e.g. unlocked). The host brings the app to the front only if no reply comes right away; then it may ask (unlock) and fill in afterwards."}}, "additionalProperties": false},
+    "AutofillQueryEvent": {"title": "AutofillQueryEvent", "type": "object", "description": "Host → app (D-052, added 2026-12-19): the user has entered a login field of another app. Silently ask which entries match – show nothing, the app stays where it is. The app answers immediately with autofill.offer (even empty, e.g. if it is locked) or not at all; after a short time the host makes the offer without it. If the user chooses an entry, autofill.request arrives with entry. Only sent with the capability \"autofill\".", "required": ["event", "request", "target", "fields"], "properties": {"event": {"const": "autofill.query"}, "request": {"type": "string", "minLength": 1, "maxLength": 64}, "target": {"type": "object", "description": "What for: package name of the app and/or host name of the page (from the browser). Reported by the system, not by the app itself – the basis for matching.", "properties": {"app": {"type": "string", "minLength": 1, "maxLength": 256}, "appName": {"type": "string", "minLength": 1, "maxLength": 256, "description": "Display name of the app (as on the home screen) if the host knows it. Only for display, e.g. as a suggestion for a name; matching uses app."}, "domain": {"type": "string", "minLength": 1, "maxLength": 256}}, "additionalProperties": false}, "fields": {"type": "array", "maxItems": 2, "items": {"enum": ["username", "password"]}, "description": "Which fields the other app has."}}, "additionalProperties": false},
+    "AutofillOffer": {"title": "AutofillOffer", "type": "object", "description": "Request app → host (D-052, added 2026-12-19): reply to autofill.query – offer these entries for choosing (Android: list below the field and bar of the keyboard). Only names, no passwords: the host fetches the values only after the choice with autofill.request {entry}. Reply: result {}; error \"expired\" (too late, the host already makes the offer without them).", "required": ["op", "id", "request", "entries"], "properties": {"op": {"const": "autofill.offer"}, "id": {"$ref": "#/definitions/Id"}, "request": {"type": "string", "minLength": 1, "maxLength": 64}, "entries": {"type": "array", "maxItems": 20, "items": {"type": "object", "required": ["id", "title"], "properties": {"id": {"type": "string", "minLength": 1, "maxLength": 256, "description": "Id of the entry, comes back in autofill.request {entry}."}, "title": {"type": "string", "maxLength": 256}, "subtitle": {"type": "string", "maxLength": 256, "description": "Second line, e.g. the user name."}}, "additionalProperties": false}}}, "additionalProperties": false},
+    "AutofillStatus": {"title": "AutofillStatus", "type": "object", "description": "Request app → host (D-052): does the system offer autofill requests to this app? Reply: result {\"available\": boolean, \"enabled\": boolean} – available: the app is registered as a service (detail `autofill` of the app, D-052) and the system supports it; enabled: the user has chosen it in the settings of the system.", "required": ["op", "id"], "properties": {"op": {"const": "autofill.status"}, "id": {"$ref": "#/definitions/Id"}}, "additionalProperties": false},
+    "AutofillEnable": {"title": "AutofillEnable", "type": "object", "description": "Request app → host (D-052): ask the user whether this app may fill login data into other apps (Android: question of the system). Reply: result {\"enabled\": boolean} after the choice; error \"unsupported\".", "required": ["op", "id"], "properties": {"op": {"const": "autofill.enable"}, "id": {"$ref": "#/definitions/Id"}}, "additionalProperties": false},
+    "AutofillFill": {"title": "AutofillFill", "type": "object", "description": "Request app → host (D-052): reply to autofill.request – fill in these values. The host gives them to the system and brings the user back to the other app. Reply: result {}; error \"expired\" (the request is no longer valid), \"unsupported\".", "required": ["op", "id", "request"], "properties": {"op": {"const": "autofill.fill"}, "id": {"$ref": "#/definitions/Id"}, "request": {"type": "string", "minLength": 1, "maxLength": 64}, "username": {"type": "string", "maxLength": 4096}, "password": {"type": "string", "maxLength": 4096}}, "additionalProperties": false},
+    "AutofillCancel": {"title": "AutofillCancel", "type": "object", "description": "Request app → host (D-052): reject autofill.request (fill in nothing). Reply: result {}.", "required": ["op", "id", "request"], "properties": {"op": {"const": "autofill.cancel"}, "id": {"$ref": "#/definitions/Id"}, "request": {"type": "string", "minLength": 1, "maxLength": 64}}, "additionalProperties": false},
+    "AudioOpen": {
+      "title": "AudioOpen",
+      "type": "object",
+      "description": "Request app → host (client audio, D-030): open an audio file to play it where the user is. A file opened before is closed – even if opening fails. Reply: result {sampleRate, channels, duration (s or null), output (\"sound\" or \"muted (reason)\"), buffers: {wave, spectrum, history} or null}. The app passes the buffers (wave as Ring, spectrum as Complete, history as Growing; format spec/buffer.md) as `live` to Trends. Errors: \"unsupported\" (the variant cannot play sound) or \"audio\" (file not readable, format unknown …). Without the capability \"audio\" in the host's hello: do not send.",
+      "required": ["op", "id"],
+      "oneOf": [{"properties": {"path": true}, "required": ["path"]}, {"properties": {"blob": true}, "required": ["blob"]}],
+      "properties": {
+        "op": {"const": "audio.open"},
+        "id": {"$ref": "#/definitions/Id"},
+        "path": {"$ref": "#/definitions/FilePath", "description": "File on the app's computer."},
+        "blob": {"$ref": "#/definitions/BlobName", "description": "Or: data block of the app (bytes from its memory)."},
+        "analysis": {"type": "boolean", "default": true, "description": "false: only play, no buffers (buffers is then null)."},
+        "title": {"type": "string", "description": "What is playing, for the media controls of the system (Android: notification, lock screen). If missing, the host shows the file name."},
+        "subtitle": {"type": "string", "description": "Second line there, e.g. band or album."}
+      },
+      "additionalProperties": false
+    },
+    "AudioControl": {
+      "title": "AudioControl",
+      "type": "object",
+      "description": "Request app → host (client audio): play (from the beginning again after the end), pause, stop (halt, back to the beginning), close (close the file, its buffers end). Error \"audio\" if no file is open (except close).",
+      "required": ["op", "id"],
+      "properties": {
+        "op": {"enum": ["audio.play", "audio.pause", "audio.stop", "audio.close"]},
+        "id": {"$ref": "#/definitions/Id"}
+      },
+      "additionalProperties": false
+    },
+    "AudioSeek": {
+      "title": "AudioSeek",
+      "type": "object",
+      "description": "Request app → host (client audio): jump to this position in the file.",
+      "required": ["op", "id", "seconds"],
+      "properties": {
+        "op": {"const": "audio.seek"},
+        "id": {"$ref": "#/definitions/Id"},
+        "seconds": {"type": "number", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "AudioPositionEvent": {
+      "title": "AudioPositionEvent",
+      "type": "object",
+      "description": "Host → app (client audio): state of the playback – on changes, at most about 10 times per second and after every command.",
+      "required": ["event", "seconds", "playing"],
+      "properties": {
+        "event": {"const": "audio.position"},
+        "seconds": {"type": "number", "description": "Position in the file."},
+        "duration": {"type": ["number", "null"], "description": "Length of the file in s, null = unknown."},
+        "playing": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "AudioEndedEvent": {
+      "title": "AudioEndedEvent",
+      "type": "object",
+      "description": "Host → app (client audio): the file has been played to the end.",
+      "required": ["event"],
+      "properties": {"event": {"const": "audio.ended"}},
+      "additionalProperties": false
+    },
+    "HostHello": {
+      "title": "HostHello",
+      "type": "object",
+      "description": "Host → app, first message.",
+      "required": ["event", "protocol", "host"],
+      "properties": {
+        "event": { "const": "hello" },
+        "protocol": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "host": {
+          "type": "object", "required": ["version", "backend"],
+          "properties": { "version": { "type": "string" }, "backend": { "type": "string" }, "platform": { "enum": ["linux", "windows", "macos", "android", "browser"] } },
+          "additionalProperties": false
+        },
+        "capabilities": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "HandlerEvent": {
+      "title": "HandlerEvent",
+      "type": "object",
+      "required": ["event", "handler"],
+      "properties": {
+        "event": { "const": "handler" },
+        "handler": { "type": "string" },
+        "payload": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "CommandInvokeEvent": {
+      "title": "CommandInvokeEvent",
+      "type": "object",
+      "required": ["event", "command"],
+      "properties": {
+        "event": { "const": "command.invoke" },
+        "command": { "type": "string" },
+        "source": { "enum": ["shortcut", "button", "menu", "palette"] }
+      },
+      "additionalProperties": false
+    },
+    "ThemeChangedEvent": {
+      "title": "ThemeChangedEvent",
+      "type": "object",
+      "description": "The appearance actually shown has changed (e.g. system light/dark).",
+      "required": ["event", "mode"],
+      "properties": { "event": { "const": "theme.changed" }, "mode": { "enum": ["light", "dark"] } },
+      "additionalProperties": false
+    },
+    "ErrorEvent": {
+      "title": "ErrorEvent",
+      "type": "object",
+      "required": ["event", "code", "message"],
+      "properties": {
+        "event": { "const": "error" },
+        "code": { "enum": ["invalid-json", "invalid-message", "unknown-message", "unsupported", "protocol-mismatch", "internal", "buffer-busy", "buffer-unavailable"], "description": "buffer-busy: a buffer already has a reader (exactly one is allowed); buffer-unavailable: the buffer is missing or invalid." },
+        "message": { "type": "string" },
+        "path": { "type": "string", "description": "JSON pointer to the faulty place." },
+        "re": { "$ref": "#/definitions/Id" }
+      },
+      "additionalProperties": false
+    },
+    "WindowClosing": {
+      "title": "WindowClosing",
+      "type": "object",
+      "description": "Host → app (request): the user wants to close the window. Reply: result {\"allow\": boolean}.",
+      "required": ["op", "id"],
+      "properties": { "op": { "const": "window.closing" }, "id": { "$ref": "#/definitions/Id" } },
+      "additionalProperties": false
+    },
+    "WindowBack": {
+      "title": "WindowBack",
+      "type": "object",
+      "description": "Host → app (request): the user wants to go back (Android: back gesture or key). The host closes open menus and dialogs itself before that. Reply: result {\"handled\": boolean}; true = the app did something (e.g. switched to the previous page), false = the host does what is usual in the system (Android: app to the background).",
+      "required": ["op", "id"],
+      "properties": { "op": { "const": "window.back" }, "id": { "$ref": "#/definitions/Id" } },
+      "additionalProperties": false
+    },
+    "Reply": {
+      "title": "Reply",
+      "type": "object",
+      "description": "Reply to a request with `id` (in both directions).",
+      "required": ["re", "ok"],
+      "properties": {
+        "re": { "$ref": "#/definitions/Id" },
+        "ok": { "type": "boolean" },
+        "result": { "type": "object" },
+        "error": {
+          "type": "object", "required": ["code", "message"],
+          "properties": { "code": { "type": "string" }, "message": { "type": "string" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
