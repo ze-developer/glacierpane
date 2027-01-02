@@ -247,6 +247,10 @@ remains.
 
 ## 7. Open
 
+- **Todo: `deb` for Ubuntu and Debian.** The `rpm` cannot be installed there. Needed: a `deb_package.rs` in the packager next to
+  `rpm_package.rs`, with the same bundle, start entry, icons and file types. Two things differ from `rpm`: dependencies are
+  names of packages instead of libraries (e.g. `libwebkit2gtk-4.1-0`), and the programs have to be built on the oldest
+  Ubuntu that is supported: they do not start with an older glibc than the one they were built with.
 - Signing the packages (Windows code signature, otherwise SmartScreen warns; GPG for `rpm`/`deb`).
 - Automatic updates of the app.
 - Whether distributions get a common host as a system package that several apps share.

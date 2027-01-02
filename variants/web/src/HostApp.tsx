@@ -70,10 +70,11 @@ function useNoBrowserMenu() {
 }
 
 /**
- * If a component breaks while drawing, React would remove the whole window. Instead the app is told (`error`), the
- * window shows the reason and can still be closed; the next tree of the app is tried again.
+ * If a component breaks while drawing, React would remove the whole window. Instead the app is told (`error`) and the
+ * window shows the reason; the next tree of the app is tried again. The title bar of the app is gone with its tree, so
+ * the host shows one of its own: the window can still be moved and closed.
  */
-class Safe extends Component<{ tree: unknown; onError: (message: string) => void; children: ReactNode }, { error: string | null; tree: unknown }> {
+class Safe extends Component<{ tree: unknown; title: string; onError: (message: string) => void; children: ReactNode }, { error: string | null; tree: unknown }> {
   state = { error: null as string | null, tree: this.props.tree };
   static getDerivedStateFromError(e: unknown) {
     return { error: e instanceof Error ? e.message : String(e) };
@@ -85,19 +86,25 @@ class Safe extends Component<{ tree: unknown; onError: (message: string) => void
     this.props.onError(e instanceof Error ? e.message : String(e));
   }
   render() {
-    return this.state.error === null ? this.props.children : <div className="gp-waiting" role="alert">{`${TEXTS.broken} ${this.state.error}`}</div>;
+    if (this.state.error === null) return this.props.children;
+    return (
+      <div className="gp-broken">
+        <NodeView node={{ type: "TitleBar", props: { title: this.props.title } }} />
+        <div className="gp-waiting" role="alert">{`${TEXTS.broken} ${this.state.error}`}</div>
+      </div>
+    );
   }
 }
 
 export function HostApp() {
-  const { tree, connected, drag } = useHostState();
+  const { tree, connected, drag, appName } = useHostState();
   const rt = useRuntime();
   useShortcuts();
   useNoBrowserMenu();
   return (
     <div className="gp-root" data-platform={rt.win.platform}>
       {tree ? (
-        <Safe tree={tree} onError={rt.drawingFailed}>
+        <Safe tree={tree} title={appName ?? ""} onError={rt.drawingFailed}>
           <NodeView node={tree} />
         </Safe>
       ) : (
