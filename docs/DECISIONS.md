@@ -706,7 +706,7 @@ what other apps can do there a Glacierpane app should be able to do too.
 **Why:** The names should say what is meant.
 
 ### D-048 · Syncing via cloud storage: one version, conditional writing, the app merges
-**Date:** 2026-12-16 · **Status:** valid; wish of the project owner, first version with Dropbox
+**Date:** 2026-12-16 · **Status:** valid; wish of the project owner, first version with Dropbox; where the state is and what happens with missing files: replaced by D-082
 Files are to be used on several devices that also change them offline; the sync comes later and must not lose
 anything. The solution should suit many projects (e.g. a password app with kdbx files).
 - **Two libraries:** `cloudstorage` is only transport: one interface (`Provider`: read, list, write and delete
@@ -1313,3 +1313,30 @@ not work either, the packager prints a note but still builds; with `requireLicen
 **Android:** the `apk` is built by Tauri, so `dev/android.mjs` lets the packager write only the file (`packager licenses`); it is in
 `assets/`. The Java libraries are a fixed list in `packager/src/licenses.rs`; when one is added, add it there too.
 **Open:** a page “Open source licenses” inside the app – on the phone the file is otherwise hard to find.
+
+### D-082 · Folder sync: everything in a base of the app, and the app decides when something is missing
+**Date:** 2027-01-02 · **Status:** valid, replaces the state folder and the handling of missing files in D-048 (decision of the
+project owner)
+**Decision:** `foldersync` keeps everything it has to remember in the **base**, a folder chosen by the app: lists of local and
+remote folders, per remote folder a copy of all files as last seen there and the details of both sides, and a log of all
+changes in SQLite. Nothing is stored in the synced folders. Details: `libraries/foldersync/PROTOCOL.md`.
+- **Missing is not the same as deleted.** If a whole folder or many files are missing, the account is another one, or the state
+  is damaged, the library changes nothing and raises an exception. The app decides, because only it can ask the user.
+  Single missing files still count as deleted.
+- **A local folder can have several remote folders**, each remote folder belongs to one local one. Ids are made by the library,
+  names are only for the user.
+- **The log decides nothing:** syncing uses the state files. It grows without a limit; the app can delete old entries.
+- **SQLite** (`rusqlite`, built in) instead of a text file: several programs can use it safely, and it can be searched.
+**Why:** a state folder inside the synced folder is easily lost, copied or synced along with it, and a drive that is not
+connected looks like a folder whose files were all deleted.
+**Price:** every file is on the disk twice; the copy is the base for merging.
+**Adapting an app** (`foldersync` 0.2.0, not compatible with 0.1.0): `Foldersync(base, merge)` instead of
+`Foldersync(local, access, remote, state)`; once `add_local` and `add_remote`, then `sync(remote_id, access)`; handle the new
+exceptions. An old `.foldersync` folder is ignored and can be deleted; the first sync compares the contents and deletes nothing.
+Example: `examples/notes`.
+**Rejected:** a marker file in the folders – the app can be just as careful without it; deciding in the library what a missing
+folder means.
+**To do:** trash and backup. Before a file is deleted or replaced, the copy in `remote/<id>/remote/` goes to
+`remote/<id>/trash/` (at most one version per path) or `remote/<id>/backup/` (several), with the tables `trash` and `backup` in the
+database (when and why added and removed). Rows of the log they refer to are then kept by `changes.delete`. Open: how long, how
+large, and how apps use it.

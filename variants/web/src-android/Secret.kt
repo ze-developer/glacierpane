@@ -116,7 +116,8 @@ object Secrets {
 
   fun fetch(act: FragmentActivity, name: String, question: Confirmation, done: (String) -> Unit, error: (SecretError) -> Unit) {
     val text = store(act).getString(name, null) ?: return error(SecretError("not_found", "No secret “$name”."))
-    val (iv, ciphertext) = text.split(":").map { Base64.decode(it, Base64.NO_WRAP) }.let { it[0] to it[1] }
+    // Only the first two parts are Base64; the third one is the slot.
+    val (iv, ciphertext) = text.split(":").take(2).map { Base64.decode(it, Base64.NO_WRAP) }
     val key = keystore().getKey(alias(name, slotOf(text)), null) as SecretKey?
     if (key == null) {
       remove(act, name)

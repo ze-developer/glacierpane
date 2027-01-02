@@ -47,6 +47,13 @@ body {
   place-items: center;
   color: var(--gp-text-muted);
 }
+.gp-broken {
+  display: flex;
+  flex-direction: column;
+}
+.gp-broken > .gp-waiting {
+  flex: 1 1 auto;
+}
 
 /* --- Structure --------------------------------------------------------------- */
 

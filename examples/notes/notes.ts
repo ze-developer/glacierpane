@@ -19,7 +19,7 @@
 //
 // Start:  DROPBOX_APP_KEY=<app key> just run notes ts
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   App,
   Button,
@@ -44,7 +44,20 @@ import {
 } from "glacierpane";
 import { CloudstorageError, type Entry } from "glacierpane-cloudstorage";
 import { CloudAccount, type CloudAccountOptions } from "glacierpane-cloudstorage/account";
-import { type FileState, Foldersync, type Report } from "glacierpane-foldersync";
+import {
+  DatabaseDamaged,
+  type FileState,
+  FoldersOverlap,
+  Foldersync,
+  FoldersyncError,
+  LocalFolderMissing,
+  ManyFilesMissing,
+  RemoteFolderMissing,
+  type Report,
+  StateDamaged,
+  type SyncOptions,
+  WrongAccount,
+} from "glacierpane-foldersync";
 
 const app = new App({
   id: "eu.glacierpane.examples.notes",
@@ -159,6 +172,7 @@ const state = {
   files: [] as FileState[],
   report: null as Report | null,
   hints: [] as string[],
+  problem: null as FoldersyncError | null, // of the last sync: the user decides (cardProblem)
   // Folder view and open files
   active: "dropbox",
   list: [] as Entry[],
@@ -168,7 +182,7 @@ const state = {
 };
 // Account in the cloud: provider, login and access (formerly remembered in the settings of this app).
 const cloud = await CloudAccount.open(app, { language: "en", appKeys: { dropbox: DROPBOX_APP_KEY || "missing" }, previous: remembered, onChange: accountChanged });
-let fs: { sync: Foldersync; key: string } | null = null; // as soon as logged in and a folder is chosen
+let fs: Foldersync | null = null; // as soon as it is needed
 
 const remember = () =>
   app.save("settings", {
@@ -179,27 +193,45 @@ const remember = () =>
 
 const WHAT: Record<string, string> = { upload: "uploading", download: "downloading", merge: "merging", "delete-local": "deleting here", "delete-remote": "deleting in Dropbox" };
 
-/** Folder sync for the current settings (new if they have changed). */
+/** Folder sync; what it has to remember is in the data folder of the app. */
 function foldersync(): Foldersync {
-  const key = JSON.stringify([state.local, state.removed, cloud.access]);
-  if (!fs || fs.key !== key) {
-    fs?.sync.quit();
-    const sync = new Foldersync({
-      local: state.local,
-      access: cloud.access!,
-      remote: state.removed,
-      merge: mergeRows,
-      onProgress: (path, what) => work.update(`${WHAT[what] ?? what}: ${path}`),
-    });
-    fs = { sync, key };
-  }
-  return fs.sync;
+  fs ??= new Foldersync({
+    base: join(app.folder("data"), "foldersync"),
+    merge: mergeRows,
+    onProgress: (path, what) => work.update(`${WHAT[what] ?? what}: ${path}`),
+  });
+  return fs;
+}
+
+/**
+ * Id of the remote folder for the current settings. If they have changed, it starts over: then both sides only get what
+ * they are missing, and nothing is deleted.
+ */
+async function remote(): Promise<string> {
+  const sync = foldersync();
+  const access = cloud.access!;
+  const parts = (p: string) => p.split("/").filter((t) => t && t !== ".").join("/");
+  const [folder, path] = [resolve(state.local), parts(state.removed)];
+  const [locals, remotes] = [await sync.locals(), await sync.remotes()];
+  for (const [id, r] of Object.entries(remotes))
+    if (locals[r.local] === folder && parts(r.path) === path && r.provider === access.provider) return id;
+  // First add the new one: if the folder is rejected, everything stays as it was.
+  const local = Object.keys(locals).find((id) => locals[id] === folder) ?? (await sync.addLocal(folder));
+  const added = await sync.addRemote({ name: "Notes", local, access, path });
+  await forget(Object.keys(remotes), Object.keys(locals).filter((id) => id !== local));
+  return added;
+}
+
+/** Forget folders; their files stay. */
+async function forget(remotes: string[], locals: string[]) {
+  for (const id of remotes) await foldersync().removeRemote(id);
+  for (const id of locals) await foldersync().removeLocal(id);
 }
 
 async function readStatus() {
   if (!cloud.connected || !state.local) return;
   try {
-    state.files = await foldersync().status();
+    state.files = await foldersync().status(await remote());
   } catch (e) {
     work.fail(e);
   }
@@ -210,18 +242,49 @@ async function readStatus() {
 /** Logged in: show files. Logged out: forget everything that belonged to the account. */
 function accountChanged() {
   if (cloud.connected) return reload();
-  fs?.sync.quit();
+  fs?.quit();
   fs = null;
-  Object.assign(state, { files: [], report: null, list: [], tabs: [], active: "dropbox" });
+  Object.assign(state, { files: [], report: null, problem: null, list: [], tabs: [], active: "dropbox" });
 }
 
-function synchronize() {
+/** `before`: what the user has decided about the last problem. */
+function synchronize(options: SyncOptions = {}, before?: () => Promise<void>) {
   void remember();
   work.start("Syncing …", async () => {
-    state.hints = [];
-    state.report = await foldersync().sync();
+    Object.assign(state, { hints: [], problem: null, report: null });
+    try {
+      await before?.();
+      state.report = await foldersync().sync(await remote(), cloud.access!, options);
+    } catch (e) {
+      if (!(e instanceof FoldersyncError) || !decisions(e).length) throw e;
+      state.problem = e;
+      return;
+    }
     await readStatus();
   });
+}
+
+/** What the user can do about a problem of the sync: label and action. */
+function decisions(e: FoldersyncError): [string, () => void][] {
+  const again = () => synchronize();
+  const startOver = () => synchronize({}, async () => foldersync().resetRemote(await remote()));
+  if (e instanceof ManyFilesMissing)
+    return [
+      ["Delete them on the other side too", () => synchronize({ confirmDeletions: e.paths })],
+      ["Bring them back", () => synchronize({ manyMissing: "restore" })],
+    ];
+  if (e instanceof LocalFolderMissing) return [["Try again", again], ["Download everything again", startOver]];
+  if (e instanceof RemoteFolderMissing) return [["Try again", again], ["Upload everything again", startOver]];
+  if (e instanceof WrongAccount) return [["Sync with this account", startOver]];
+  if (e instanceof StateDamaged && e.details.remote) return [["Start over", startOver]];
+  if (e instanceof StateDamaged) return [["Set up the sync again", () => synchronize({}, () => foldersync().resetLists())]];
+  if (e instanceof FoldersOverlap) {
+    // e.g. a folder inside the one so far
+    const forgetAll = async () => forget(Object.keys(await foldersync().remotes()), Object.keys(await foldersync().locals()));
+    return [["Forget the folder so far", () => synchronize({}, forgetAll)]];
+  }
+  if (e instanceof DatabaseDamaged) return [["Start a new log", () => synchronize({}, () => foldersync().resetDatabase())]];
+  return [];
 }
 
 async function folderChosen(path: string) {
@@ -384,7 +447,7 @@ const cardFolder = () =>
     }),
     Row(
       { gap: 8, align: "center" },
-      Button({ label: "Sync now", icon: "refresh-cw", variant: "primary", disabled: !cloud.connected || !!work.busy || !state.local, onClick: synchronize }),
+      Button({ label: "Sync now", icon: "refresh-cw", variant: "primary", disabled: !cloud.connected || !!work.busy || !state.local, onClick: () => synchronize() }),
       Button({ label: "Show state", icon: "list", disabled: !cloud.connected, onClick: readStatus }),
     ),
   );
@@ -407,6 +470,19 @@ function cardFiles() {
           minHeight: 160,
         })
       : Label("No files yet – put text files into the folder and sync.", { variant: "muted" }),
+  );
+}
+
+function cardProblem() {
+  const e = state.problem;
+  if (!e) return null;
+  const paths = e instanceof ManyFilesMissing ? e.paths : [];
+  return Card(
+    {},
+    Label("Your decision is needed", { variant: "heading" }),
+    Label(`${e.message} ${e.details.started ? "Some files may already be synced." : "Nothing was changed."}`),
+    paths.length ? Label(paths.slice(0, 10).join(", ") + (paths.length > 10 ? ` and ${paths.length - 10} more` : ""), { variant: "muted" }) : null,
+    Row({ gap: 8 }, ...decisions(e).map(([label, onClick]) => Button({ label, disabled: !!work.busy, onClick }))),
   );
 }
 
@@ -531,7 +607,7 @@ function conflictView(t: Opened) {
 }
 
 function sync() {
-  const cards = [cardFolder(), cardReport(), cardFiles()].filter((k) => k !== null);
+  const cards = [cardFolder(), cardProblem(), cardReport(), cardFiles()].filter((k) => k !== null);
   return Column({ grow: 1, padding: 16, gap: 16, overflow: "scroll" }, ...cards);
 }
 
@@ -567,7 +643,7 @@ app.onReady(async () => {
 
 function stop() {
   cloud.close();
-  fs?.sync.quit();
+  fs?.quit();
 }
 
 process.exitCode = await app.run();
