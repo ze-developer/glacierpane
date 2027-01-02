@@ -43,21 +43,27 @@ function send(message) {
   });
 }
 
-const FIELDS = new Set(["username", "password"]);
+const KINDS = "__AUTOFILL_KINDS__".split(",");
+const FIELD = /^(?:[A-Za-z0-9]{1,32}|custom:[A-Za-z0-9._-]{1,64})$/;
+
+/** Only encrypted pages, and those on this computer. */
+const allowed = (u) => u.protocol === "https:" || (u.protocol === "http:" && /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(u.hostname));
 
 async function edit(m, sender) {
   if (!sender.tab || !sender.url) return { kind: "none" };
   let domain;
   try {
     const u = new URL(sender.url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return { kind: "none" };
+    if (!allowed(u)) return { kind: "none" };
     domain = u.hostname;
   } catch {
     return { kind: "none" };
   }
-  const fields = (Array.isArray(m.fields) ? m.fields : []).filter((f) => FIELDS.has(f)).slice(0, 2);
-  if (m.kind === "query") return send({ kind: "query", domain, fields });
-  if (m.kind === "request") return send({ kind: "request", domain, fields, ...(typeof m.entry === "string" && m.entry ? { entry: m.entry } : {}) });
+  if (!KINDS.includes(m.data)) return { kind: "none" };
+  const data = m.data;
+  const fields = (Array.isArray(m.fields) ? m.fields : []).filter((f) => typeof f === "string" && FIELD.test(f)).slice(0, 20);
+  if (m.kind === "query") return send({ kind: "query", domain, data, fields });
+  if (m.kind === "request") return send({ kind: "request", domain, data, fields, ...(typeof m.entry === "string" && m.entry ? { entry: m.entry } : {}) });
   return { kind: "none" };
 }
 

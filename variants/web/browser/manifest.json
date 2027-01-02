@@ -4,5 +4,5 @@
   "permissions": ["nativeMessaging"],
   "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "all_frames": true, "run_at": "document_idle" }],
   "firefox": { "background": { "scripts": ["background.js"] } },
-  "chrome": { "background": { "service_worker": "background.js" } }
+  "chrome": { "minimum_chrome_version": "122", "background": { "service_worker": "background.js" } }
 }

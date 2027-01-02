@@ -79,6 +79,9 @@
 {"dir":"app-to-host","msg":{"op":"autofill.offer","id":44,"request":"9a2f","entries":[{"id":"3f0c6a","title":"FAZ","subtitle":"anna@example.org"}]}}
 {"dir":"host-to-app","msg":{"event":"autofill.request","request":"b81d","target":{"domain":"www.faz.net"},"fields":["username","password"],"entry":"3f0c6a"}}
 {"dir":"app-to-host","msg":{"op":"autofill.fill","id":45,"request":"b81d","username":"anna@example.org","password":"x7#Lq0"}}
+{"dir":"host-to-app","msg":{"event":"autofill.request","request":"c3d0","target":{"domain":"shop.example.com"},"kind":"card","fields":["cardNumber","cardExpiry","cardCode"]}}
+{"dir":"app-to-host","msg":{"op":"autofill.fill","id":145,"request":"c3d0","values":{"cardNumber":"4111111111111111","cardExpiry":"12/29","cardCode":"123"}}}
+{"dir":"host-to-app","msg":{"event":"autofill.query","request":"c3d1","target":{"domain":"stock.example.com"},"kind":"custom","fields":["custom:article"]}}
 {"dir":"host-to-app","msg":{"re":43,"ok":true,"result":{}}}
 {"dir":"app-to-host","msg":{"op":"tray.set","id":46,"visible":true,"tooltip":"KeeOtter","menu":[{"id":"open","label":"Open KeeOtter"},{"id":"lock","label":"Lock"},{"separator":true},{"id":"stop","label":"Quit"}]}}
 {"dir":"host-to-app","msg":{"event":"tray.select","id":"lock"}}

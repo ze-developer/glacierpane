@@ -43,10 +43,11 @@ export interface AppOptions {
    */
   places?: { name: string; path: string }[];
   /**
-   * The app offers login data to other apps (Android: autofill service in the package, D-052; desktop: with
-   * `browserExtension`); requests arrive via `onAutofill`.
+   * The app fills in fields of other apps (Android: autofill service in the package, D-052; desktop: with
+   * `browserExtension`); requests arrive via `onAutofill`. Name the kinds of data the app really offers, e.g.
+   * `["login", "card"]`; it gets no others. `true` is `["login"]`. What to watch out for: docs/AUTOFILL.md.
    */
-  autofill?: boolean;
+  autofill?: boolean | AutofillKind[];
   /**
    * Ids of the app's own browser extension (D-077), only with `autofill`: the host answers only these extensions. How to
    * build one: variants/web/browser/README.md.
@@ -132,13 +133,29 @@ export interface SecretPrompt {
   cancel?: string;
 }
 
-/** Another app or page wants login data (D-052). */
+/** Kinds of data an app can fill in (D-079); `custom`: fields that its browser extension finds itself. */
+export type AutofillKind = "login" | "code" | "address" | "card" | "custom";
+
+const AUTOFILL_KINDS: readonly string[] = ["login", "code", "address", "card", "custom"] satisfies AutofillKind[];
+
+/** A field to fill in (D-079); `cardExpiry` is "MM/YY". */
+export type AutofillField =
+  | "username" | "password"
+  | "oneTimeCode"
+  | "name" | "givenName" | "familyName" | "organization" | "email" | "phone"
+  | "street" | "street2" | "postalCode" | "city" | "region" | "country"
+  | "cardNumber" | "cardHolder" | "cardExpiry" | "cardExpiryMonth" | "cardExpiryYear" | "cardCode"
+  | `custom:${string}`;
+
+/** Another app or page wants data for its fields (D-052, D-079). */
 export interface AutofillRequest {
   /** Id for the reply. */
   request: string;
   /** Package name of the app or host name of the page – reported by the system; appName is only for display. */
   target: { app?: string; appName?: string; domain?: string };
-  fields: ("username" | "password")[];
+  /** All fields of a request are of one kind. */
+  kind: AutofillKind;
+  fields: AutofillField[];
   /** The user has chosen this entry from an offer (`onAutofillQuery`): fill it in without asking back if possible. */
   entry?: string;
 }
@@ -192,9 +209,11 @@ function describe({ id, name, icon, autofill, browserExtension, fileTypes, urlSc
   process.exit(0);
 }
 
-/** Start options for the host: which browser extension belongs to the app. */
-const toBrowser = (e: AppOptions["browserExtension"]): string[] =>
-  (["firefox", "chrome"] as const).flatMap((b) => (e?.[b] ? [`--browser-${b}=${e[b]}`] : []));
+/** Start options for the host: which browser extension belongs to the app, and what it may ask for. */
+const toBrowser = (e: AppOptions["browserExtension"], kinds: true | AutofillKind[]): string[] => {
+  const ids = (["firefox", "chrome"] as const).flatMap((b) => (e?.[b] ? [`--browser-${b}=${e[b]}`] : []));
+  return ids.length && kinds !== true ? [...ids, `--autofill=${kinds.join(",")}`] : ids;
+};
 
 /** Files from the command line that match `fileTypes` (only Node): to the host as `--open=<absolute path>`. */
 function toOpen(types: FileType[]): string[] {
@@ -238,6 +257,8 @@ export class App {
   mode: "light" | "dark" = "light";
 
   constructor(private readonly options: AppOptions) {
+    for (const k of Array.isArray(options.autofill) ? options.autofill : [])
+      if (!AUTOFILL_KINDS.includes(k)) throw new Error(`autofill: unknown kind ${JSON.stringify(k)} (allowed: ${AUTOFILL_KINDS.join(", ")})`);
     describe(options);
   }
 
@@ -395,14 +416,14 @@ export class App {
     await this.service({ op: "secret.delete", name });
   }
 
-  /** Another app wants login data (D-052); answer with `autofillFill` or `autofillCancel`. Only with `autofill: true`. */
+  /** Another app wants data for its fields (D-052); answer with `autofillFill` or `autofillCancel`. Only with `autofill`. */
   onAutofill(handler: (r: AutofillRequest) => unknown): this {
     this.autofillHandler = handler;
     return this;
   }
 
   /**
-   * Silently ask which entries match as soon as the user enters a login field (D-052): show nothing, answer quickly
+   * Silently ask which entries match as soon as the user enters a matching field (D-052): show nothing, answer quickly
    * (locked: empty list). If the user chooses one, `onAutofill` is called with `entry`. Without a handler the host
    * offers only the app itself.
    */
@@ -416,14 +437,15 @@ export class App {
     return this.service({ op: "autofill.status" });
   }
 
-  /** Ask the user whether this app may fill login data into other apps. */
+  /** Ask the user whether this app may fill data into other apps. */
   async autofillEnable(): Promise<boolean> {
     return (await this.service<{ enabled: boolean }>({ op: "autofill.enable" })).enabled;
   }
 
-  /** Reply to a request: fill in these values. ServiceError "expired": no longer valid. */
-  async autofillFill(request: string, values: { username?: string; password?: string }): Promise<void> {
-    await this.service({ op: "autofill.fill", request, ...values });
+  /** Reply to a request: fill in these values (only requested fields count). ServiceError "expired": no longer valid. */
+  async autofillFill(request: string, values: { [field in AutofillField]?: string }): Promise<void> {
+    const { username, password, ...others } = values;
+    await this.service({ op: "autofill.fill", request, username, password, ...(Object.keys(others).length ? { values: others } : {}) });
   }
 
   /** Reject a request (fill in nothing). */
@@ -597,7 +619,7 @@ export class App {
         resolve(code);
       };
       // Start options for the host: only one instance (D-056), autofill in the browser (D-057), files (D-060, D-063).
-      const change = [...(this.options.singleInstance ? ["--single-instance"] : []), ...(this.options.autofill ? toBrowser(this.options.browserExtension) : []), ...(this.options.fileTypes?.length ? ["--drop"] : []), ...toOpen(this.options.fileTypes ?? [])];
+      const change = [...(this.options.singleInstance ? ["--single-instance"] : []), ...(this.options.autofill ? toBrowser(this.options.browserExtension, this.options.autofill) : []), ...(this.options.fileTypes?.length ? ["--drop"] : []), ...toOpen(this.options.fileTypes ?? [])];
       connect(this.options.host, this.options.id, atRow, ended, change).then((v) => (this.connection = v), reject);
     });
   }
@@ -656,14 +678,14 @@ export class App {
         void this.request({ op: "autofill.cancel", request: r.request });
         return;
       }
-      await this.autofillHandler({ request: r.request, target: r.target, fields: r.fields, ...(r.entry ? { entry: r.entry } : {}) });
+      await this.autofillHandler({ request: r.request, target: r.target, kind: r.kind ?? "login", fields: r.fields, ...(r.entry ? { entry: r.entry } : {}) });
       return this.render();
     }
     if (msg.event === "autofill.query") {
       const q = msg as unknown as AutofillQuery;
       let entries: AutofillEntry[] = [];
       try {
-        entries = (await this.autofillQueryHandler?.({ request: q.request, target: q.target, fields: q.fields })) ?? [];
+        entries = (await this.autofillQueryHandler?.({ request: q.request, target: q.target, kind: q.kind ?? "login", fields: q.fields })) ?? [];
       } catch (e) {
         console.error("[glacierpane] onAutofillQuery:", e);
       }

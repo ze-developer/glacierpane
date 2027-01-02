@@ -47,7 +47,7 @@ export interface WindowApi {
   clipboard?(text: string, secret: boolean, clearAfter?: number): Promise<void>;
   /** Secrets at the user's place, only after their confirmation (`secret.*`, D-051); missing where this does not exist. */
   secret?: Secrets;
-  /** Login data for other apps (`autofill.*`, D-052); missing where this does not exist. */
+  /** Data for the fields of other apps (`autofill.*`, D-052, D-079); missing where this does not exist. */
   autofill?: Autofill;
   /** Icon in the notification area (`tray.set`); missing where this does not exist. */
   tray?: Tray;
@@ -103,7 +103,9 @@ export interface Secrets {
 export interface AutofillRequest {
   request: string;
   target: { app?: string; domain?: string };
-  fields: ("username" | "password")[];
+  /** Kind of data and its fields (`AutofillKind`, `AutofillField` in the specification, D-079). */
+  kind?: string;
+  fields: string[];
   /** Chosen entry from an offer (`autofill.request {entry}`). */
   entry?: string;
   /** Only ask silently what matches (`autofill.query`); reply with `offer`. */
@@ -122,7 +124,7 @@ export interface Autofill {
   status(): Promise<{ available: boolean; enabled: boolean }>;
   enable(): Promise<{ enabled: boolean }>;
   /** Fill in values (`cancel`: fill in nothing). Unknown request: `ServiceError` "expired". */
-  answer(request: string, values: { username?: string; password?: string } | null): Promise<void>;
+  answer(request: string, values: Record<string, string> | null): Promise<void>;
   /** Reply to a silent query: offer these entries. Too late: `ServiceError` "expired". */
   offer(request: string, entries: AutofillEntry[]): Promise<void>;
 }
@@ -245,10 +247,10 @@ function desktopAutofill(invoke: <T>(cmd: string, args?: Record<string, unknown>
     // The user installs the extension in the browser; the host cannot do that for them.
     enable: () => Promise.reject(new ServiceError("unsupported", "The browser extension is installed in the browser.")),
     async answer(request, values) {
-      await call("gp_autofill_reply", { request, kind: values ? "fill" : "cancel", entries: null, user: values?.username ?? null, password: values?.password ?? null });
+      await call("gp_autofill_reply", { request, kind: values ? "fill" : "cancel", entries: null, values });
     },
     async offer(request, entries) {
-      await call("gp_autofill_reply", { request, kind: "offer", entries, user: null, password: null });
+      await call("gp_autofill_reply", { request, kind: "offer", entries, values: null });
     },
   };
 }

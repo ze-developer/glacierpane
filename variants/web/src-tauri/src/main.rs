@@ -505,6 +505,9 @@ fn main() {
             }
             // Autofill in the browser (D-057): only for apps with a browser extension of their own (D-077).
             if let Some((id, extension)) = &autofill {
+                if let Ok(mut z) = app.state::<Mutex<browser::AutofillState>>().lock() {
+                    z.kinds = browser::kinds_from_args(std::env::args());
+                }
                 browser::start(app.handle(), id, extension);
             }
             Ok(())

@@ -207,7 +207,14 @@ export class Runtime {
           this.autofillSubscribed = true;
           const af = this.win.autofill;
           // `question`: silently ask for matching entries (autofill.query), otherwise the actual request.
-          setTimeout(() => af.subscribe(({ question, ...a }) => this.send({ event: question ? "autofill.query" : "autofill.request", ...a })), 0);
+          setTimeout(
+            () =>
+              af.subscribe(({ question, ...a }) => {
+                if (!question) this.autofillFields.set(a.request, a.fields);
+                this.send({ event: question ? "autofill.query" : "autofill.request", ...a });
+              }),
+            0,
+          );
         }
         break;
       }
@@ -377,6 +384,8 @@ export class Runtime {
   }
 
   private autofillSubscribed = false;
+  /** Requested fields per open request: only these are filled in (D-079). */
+  private autofillFields = new Map<string, readonly string[]>();
 
   /** Error of a service as a reply: code from `ServiceError`, otherwise "error". */
   private serviceError(id: number, e: unknown) {
@@ -445,7 +454,11 @@ export class Runtime {
         return this.reply(id, true, {});
       }
       const f = msg as unknown as AutofillFill;
-      await af.answer(f.request, msg.op === "autofill.fill" ? { username: f.username, password: f.password } : null);
+      const asked = this.autofillFields.get(f.request) ?? [];
+      this.autofillFields.delete(f.request);
+      const all: Record<string, string | undefined> = { username: f.username, password: f.password, ...f.values };
+      const values = Object.fromEntries(asked.flatMap((k) => (typeof all[k] === "string" ? [[k, all[k]]] : [])));
+      await af.answer(f.request, msg.op === "autofill.fill" ? values : null);
       this.reply(id, true, {});
     } catch (e) {
       this.serviceError(id, e);

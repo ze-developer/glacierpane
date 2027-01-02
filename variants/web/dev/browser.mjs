@@ -32,8 +32,11 @@ export const idsOf = ({ firefox, chrome }) => ({
   ...(chrome ? { chrome: chromeId(chrome.key ?? "") } : {}),
 });
 
-/** One folder per browser the manifest `own` names. `icons`: size → PNG. Result: [browser, folder]. */
-export function build(own, { id, icons, target }) {
+/** Kinds of data as in the detail `autofill` of the app (D-079); `true` is only the login. */
+export const kindsOf = (autofill) => (Array.isArray(autofill) ? autofill : autofill ? ["login"] : []);
+
+/** One folder per browser the manifest `own` names. `icons`: size → PNG; `fields`: the app's fields.js. Result: [browser, folder]. */
+export function build(own, { id, icons, target, kinds = ["login"], fields }) {
   const common = JSON.parse(readFileSync(join(source, "manifest.json"), "utf8"));
   const result = [];
   for (const browser of ["firefox", "chrome"]) {
@@ -41,12 +44,17 @@ export function build(own, { id, icons, target }) {
     const folder = join(target, browser);
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(join(folder, "icons"), { recursive: true });
-    cpSync(join(source, "content.js"), join(folder, "content.js"));
-    const background = readFileSync(join(source, "background.js"), "utf8").replace("__NATIVE_NAME__", nativeName(id)).replace("__APP_ID__", id);
+    const put = (text) => text.replaceAll("__AUTOFILL_KINDS__", kinds.join(","));
+    writeFileSync(join(folder, "content.js"), put(readFileSync(join(source, "content.js"), "utf8")));
+    if (fields) cpSync(fields, join(folder, "fields.js"));
+    const background = put(readFileSync(join(source, "background.js"), "utf8")).replace("__NATIVE_NAME__", nativeName(id)).replace("__APP_ID__", id);
     writeFileSync(join(folder, "background.js"), background);
     for (const [size, png] of Object.entries(icons)) writeFileSync(join(folder, "icons", `${size}.png`), png);
     const only = ({ firefox, chrome, ...shared }) => ({ ...shared, ...(browser === "firefox" ? firefox : chrome) });
-    writeFileSync(join(folder, "manifest.json"), `${JSON.stringify({ ...only(common), ...only(own) }, null, 2)}\n`);
+    const manifest = { ...only(common), ...only(own) };
+    // The app's own file first: content.js asks it for fields.
+    if (fields) manifest.content_scripts = manifest.content_scripts.map((c) => ({ ...c, js: ["fields.js", ...c.js] }));
+    writeFileSync(join(folder, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     cpSync(join(repo, "LICENSE"), join(folder, "LICENSE-glacierpane"));
     cpSync(join(repo, "NOTICE"), join(folder, "NOTICE-glacierpane"));
     result.push([browser, folder]);
@@ -95,8 +103,12 @@ export function buildFor(folder, target = join(folder, "dist", "browser")) {
     if (!existsSync(png)) end(`${png} is missing: the icon of the app, ${size} × ${size}.`);
     icons[size] = readFileSync(png);
   }
+  const kinds = kindsOf(app.autofill);
+  const fieldsFile = join(folder, "browser", "fields.js");
+  const fields = existsSync(fieldsFile) ? fieldsFile : undefined;
+  if (kinds.includes("custom") !== Boolean(fields)) end(`“custom” in \`autofill\` of the app and ${fieldsFile} belong together: one of them is missing.`);
   mkdirSync(target, { recursive: true });
-  const built = build(own, { id: app.id, icons, target });
+  const built = build(own, { id: app.id, icons, target, kinds, fields });
   for (const [browser, out] of built) {
     for (const f of ["LICENSE", "NOTICE", "AUTHORS"]) if (existsSync(join(folder, f))) cpSync(join(folder, f), join(out, f));
     const archive = join(target, `${basename(resolve(folder))}-${own.version}-${browser}.zip`);

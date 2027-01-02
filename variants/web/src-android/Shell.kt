@@ -79,8 +79,8 @@ class BrightArgs {
 @InvokeArg
 class AutofillArgs {
   var request: String = ""
-  var user: String? = null
-  var password: String? = null
+  /** JSON: {field: value} */
+  var values: String = "{}"
   var cancel: Boolean = false
 }
 
@@ -486,7 +486,9 @@ class Shell(private val activity: Activity) : Plugin(activity) {
   @Command
   fun answerAutofill(invoke: Invoke) {
     val a = invoke.parseArgs(AutofillArgs::class.java)
-    if (AutofillBroker.answer(a.request, a.user, a.password, a.cancel)) invoke.resolve(JSObject())
+    val o = org.json.JSONObject(a.values)
+    val values = o.keys().asSequence().associateWith { o.getString(it) }
+    if (AutofillBroker.answer(a.request, if (a.cancel) null else values)) invoke.resolve(JSObject())
     else invoke.reject("The request is no longer valid", "expired")
   }
 

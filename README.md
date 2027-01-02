@@ -92,6 +92,7 @@ other hosts and other languages can be added without changing the apps.
 - [Architecture and protocol](docs/DESIGN.md)
 - [Development environment, your own apps, Android, Windows](docs/DEVELOPMENT.md)
 - [Packaging and distributing apps](docs/DISTRIBUTION.md)
+- [Autofill: what an app has to take care of](docs/AUTOFILL.md)
 - [Decisions and their reasons](docs/DECISIONS.md)
 - [Plan for components of your own](docs/EXTENSIONS.md)
 - [Changes](CHANGELOG.md)

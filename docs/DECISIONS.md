@@ -803,7 +803,7 @@ do it differently (and usually worse).
 substitute if no fingerprint is set up.
 
 ### D-052 · Autofill: login data for other apps via the host (`autofill.*`)
-**Date:** 2026-12-18 · **Status:** valid; implemented for Android
+**Date:** 2026-12-18 · **Status:** valid; implemented for Android (supplemented by D-079)
 A password app should – like Keepass2Android – be able to fill user name and password into other apps and into
 the browser when the user taps a login field.
 - **Host:** the autofill of the system talks to a service of the installed app (Android: `AutofillService`).
@@ -923,7 +923,7 @@ not need it (there is only one anyway).
 
 
 ### D-057 · Autofill in the browser of the desktop: extension and bridge (`--autofill`)
-**Date:** 2026-12-19 · **Status:** valid, supplemented by D-077 (one extension per app instead of one for all);
+**Date:** 2026-12-19 · **Status:** valid, supplemented by D-077 (one extension per app instead of one for all) and D-079;
 implemented for Linux and Windows, Firefox and Chrome browsers
 As with KeePassXC and LastPass, login pages in the browser should offer the entries of the running app.
 - **Host** (everything at the user's place, the same for every app):
@@ -1266,3 +1266,25 @@ them in one app.
 - **Not in the first version:** new functions of the system in the host; changing existing components.
 **Why:** not every building block belongs into the framework, and not everyone wants to publish theirs. Names are the one
 thing that cannot be corrected later, so they are fixed first.
+
+### D-079 · Autofill for more than logins: the app chooses kinds of data
+**Date:** 2027-01-02 · **Status:** valid, supplements D-052, D-057 and D-077 (wish of the project owner)
+**Decision:** Autofill is not only for passwords. An app names the kinds of data it offers, and gets requests only for these.
+- **Kinds:** `login`, `code`, `address`, `card`, `custom`; `autofill: ["login", "card"]` in `App(…)`. `true` stays what it was:
+  the login. Every kind has fixed fields (`AutofillField`), a request has fields of one kind.
+- **Protocol:** `kind` in `autofill.request`/`autofill.query`, `values` in `autofill.fill`; `username` and `password` stay. The
+  host passes on only values for requested fields. All additions are optional, so apps do not have to change.
+- **Browser:** the extension finds the fields by `autocomplete`, otherwise by names. Fields of the kind `custom` are found by the
+  app's own file `browser/fields.js`; which fields these are is decided by the app alone.
+- **Always the same way:** the user chooses in a list. A choice counts only if it is real input and list and fields are
+  visible; only visible fields are filled in, and for other data than logins the list names them. Pages have to be
+  encrypted or on the same computer.
+- **Android:** the address of a page comes only from known browsers, recognized by package name and signature
+  (`Browsers.kt`, from the public list of Google for passkeys). An unknown browser counts as an app.
+- **Responsibility of the apps:** which data goes where is decided by the app; what it has to take care of is in
+  [`AUTOFILL.md`](AUTOFILL.md).
+**Why:** the system asks for all these fields anyway, and only one autofill service can be active on Android – whoever offers
+logins often has to offer cards and addresses too. Choosing keeps an app from getting requests it cannot answer.
+**Rejected:** free names for all fields – no app could rely on them, only `custom` has them; `custom` on Android – there is no
+code of the app in the service.
+**Open:** selection lists (country, month), saving new data.

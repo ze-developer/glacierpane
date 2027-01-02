@@ -232,7 +232,7 @@ yet: shell roles, layout/panels, `data.request`.
 | Panels & Layout | `panels.register`, `panel.render`, `layout.set`, `layout.get` | `panel.opened`, `panel.closed`, `layout.changed` |
 | UI events | – | `handler` (click, input, selection …) |
 | Data | `data.set` (dataset, implemented), later `data.reply`, `data.invalidate` | later `data.request` (range of rows/points) |
-| Services | `dialog.open` (choose file/folder, implemented), `dialog.confirm` (question yes/no, D-065), `url.open` (open an address in the browser, implemented, D-049), `audio.open/play/pause/stop/seek/close` (client audio, implemented), `secret.check/store/load/delete` (secrets after a fingerprint, D-051), `autofill.status/enable/fill/cancel/offer` (login data for other apps, D-052), `clipboard.write` (clipboard, D-054), later `notify` (toast) | replies; `audio.position`, `audio.ended`, `autofill.request`, `autofill.query` |
+| Services | `dialog.open` (choose file/folder, implemented), `dialog.confirm` (question yes/no, D-065), `url.open` (open an address in the browser, implemented, D-049), `audio.open/play/pause/stop/seek/close` (client audio, implemented), `secret.check/store/load/delete` (secrets after a fingerprint, D-051), `autofill.status/enable/fill/cancel/offer` (data for the fields of other apps, D-052, D-079), `clipboard.write` (clipboard, D-054), later `notify` (toast) | replies; `audio.position`, `audio.ended`, `autofill.request`, `autofill.query` |
 | Errors | – | `error` (invalid message, with path and reason) |
 
 ### UI tree
@@ -476,29 +476,38 @@ stack.run(Action.of("add Heroes to Hits", lambda: hits.add(heroes), lambda: hits
 - SDKs: `setTray({tooltip, menu} | null)`, `onTraySelect`, `hideWindow`, `showWindow` or `set_tray(tooltip,
   menu, visible=…)`, `on_tray_select`, `hide_window`, `show_window`.
 
-### Autofill: login data for other apps (D-052)
+### Autofill: data for the fields of other apps (D-052, D-079)
 
-- Host → app `autofill.request {request, target: {app?, appName?, domain?}, fields}`: another app (package
-  name) or a page in the browser (host name) wants login data; the system reports `target`. `appName` is the
+- The app chooses kinds of data in its detail `autofill`: `login`, `code`, `address`, `card`, `custom` (`true`: only
+  `login`). Each kind has its fields (`AutofillField`); a request has fields of one kind only.
+- Host → app `autofill.request {request, target: {app?, appName?, domain?}, kind, fields}`: another app (package
+  name) or a page in the browser (host name) wants data for its fields; the system reports `target`. `appName` is the
   display name of the app if the host knows it – only for showing (e.g. as a suggested name), the assignment
-  goes via `app`. The app answers with `autofill.fill {request, username?, password?}` or `autofill.cancel
+  goes via `app`. The app answers with `autofill.fill {request, username?, password?, values?}` (`values`: by field; the host passes on only requested
+  fields) or `autofill.cancel
   {request}` (error `expired` if the request is no longer valid). `autofill.status` → `{available, enabled}`,
   `autofill.enable` → `{enabled}` (question of the system). Capability `autofill`.
-- Suggestions without a detour via the app: host → app `autofill.query {request, target, fields}` as soon as
-  the user enters a login field – the app shows nothing and answers right away with `autofill.offer {request,
+- Suggestions without a detour via the app: host → app `autofill.query {request, target, kind, fields}` as
+  soon as the user enters a matching field – the app shows nothing and answers right away with `autofill.offer {request,
   entries: [{id, title, subtitle?}]}` (only names, no passwords; locked: empty) or not at all; after a short
   time (Android: 0.8 s) the host offers without them. If the user chooses an entry, `autofill.request` comes
   with `entry`; the app fills in without asking. If the reply does not come right away (Android: 1.5 s, e.g.
   locked), the host brings the app to the front.
-- Android (`src-android/Autofill.kt`): `AutofillService` finds the fields and offers the entries from
+- Pages count only if they are encrypted or on the same computer. Only fields the user can see are filled in, and only
+  after a choice in the list.
+- Android (`src-android/Autofill.kt`, `FieldNames.kt`): `AutofillService` finds the fields of the page or app the user is in and offers the entries from
   `autofill.offer` and “<App> …” in the list and in the bar of the keyboard (with the icon of the app);
   `AutofillActivity` brings the app to the front and passes its answer to the system. Only the package of an
-  app with the detail `autofill: true` has the service.
+  app with the detail `autofill` has the service; the kinds are in its manifest. `target.domain` comes only from browsers
+  in `Browsers.kt` (package name and signature; updated by `dev/trusted-browsers.mjs`); every other app is `target.app`.
 - Desktop (D-057, D-077): browser extension of the app (template `variants/web/browser/`, build with
   `just extension <app>`, check with `dev/browser-test.mjs`) → bridge `glacierpane-browser` (native messaging,
   registered under the id of the app) → host of the app (`src-tauri/src/browser.rs`, only with
   `--browser-firefox=<id>`/`--browser-chrome=<id>`) → the same `autofill.*` messages; `target` is `{domain}`
-  from the browser.
+  from the browser. Chosen kinds: in the extension when it is built, for the host `--autofill=<kind>,…`. Fields of the kind
+  `custom` are found by the app's own `browser/fields.js`. The list is in the top layer of the page, and a choice counts
+  only while list and fields are visible.
+- What apps have to take care of: [`AUTOFILL.md`](AUTOFILL.md).
 - SDKs: `onAutofill`, `onAutofillQuery` (returns the entries, the SDK sends `autofill.offer`), `autofillFill`,
   `autofillCancel`, `autofillStatus`, `autofillEnable` or `on_autofill`, `on_autofill_query`, `autofill_fill`
   …; without a handler the SDK itself declines requests and offers nothing on queries.

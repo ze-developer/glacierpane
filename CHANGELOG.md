@@ -10,4 +10,5 @@ First public state.
 - SDKs for Python and TypeScript
 - Libraries: buffers, audio, music info, drives, cloud storage (Dropbox), folder sync, PDF
 - Packager for `rpm` and `msi`; Android apps as `apk`
-- Browser extension template for apps that fill in logins
+- Autofill: an app chooses what it fills into other apps and pages – logins, codes, addresses, cards, fields of its own
+- Browser extension template for these apps

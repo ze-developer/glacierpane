@@ -13,7 +13,7 @@ export { createBlob } from "./datablock.ts";
 export type { DataBlock } from "./datablock.ts";
 export type { FolderEntry } from "./files.ts";
 export type { AudioBuffer, AudioInfo, ClientAudioOptions } from "./audio.ts";
-export type { AppOptions, AutofillEntry, AutofillQuery, AutofillRequest, CommandOptions, ConfirmRequest, DialogRequest, FileType, SecretPrompt, ThemeOptions, WindowOptions } from "./app.ts";
+export type { AppOptions, AutofillEntry, AutofillField, AutofillKind, AutofillQuery, AutofillRequest, CommandOptions, ConfirmRequest, DialogRequest, FileType, SecretPrompt, ThemeOptions, WindowOptions } from "./app.ts";
 export {
   buffer,
   Button,
