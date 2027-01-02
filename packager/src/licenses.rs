@@ -489,6 +489,20 @@ mod tests {
     }
 
     #[test]
+    fn stops_without_a_license_only_if_the_app_wants_it() {
+        let dev = std::env::temp_dir().join(format!("glacierpane-require-{}", std::process::id()));
+        std::fs::create_dir_all(&dev).unwrap();
+        let file = dev.join(FILE);
+        let run = |require, texts: &[&str]| finish(&details("App", "de.x.app", "1"), None, require, vec![Entry::fixed("odd 1.0", None, None, texts)], &file);
+        let error = run(true, &[]).unwrap_err();
+        assert!(error.contains("odd 1.0 (no license named)"), "{error}");
+        assert!(!file.exists());
+        assert!(run(true, &["text"]).is_ok());
+        assert!(run(false, &[]).is_ok() && file.exists());
+        std::fs::remove_dir_all(&dev).unwrap();
+    }
+
+    #[test]
     fn html_becomes_text() {
         assert_eq!(plain("<html><body>\n<h1>A</h1>\n\n\n<p>x &lt;b&gt; &amp;lt;</p></body>"), "A\n\nx <b> &lt;");
     }
