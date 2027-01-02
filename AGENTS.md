@@ -105,10 +105,11 @@ it in the shell template.
 | Sync a single file with the cloud, also offline | – | – | – | ✔ uses `CloudFile` from `libraries/cloudstorage` with the account of `CloudAccount`, provides `merge` (D-069) |
 | Title bar, panel with a header | ✔ `TitleBar`, `Panel` (D-065) | type + props | builder (`actions` → `PanelActions`) | title, buttons |
 | Unlock with a fingerprint | ✔ `secret.*`, Keystore + BiometricPrompt (D-051) | `secret.*`, capability `secret` | `secretStore`/`secretLoad` | remembers the master password, asks when opening |
-| Fill passwords into other apps (autofill) | ✔ service of the system, request to the app (D-052) | `autofill.*`, capability `autofill` | `onAutofill`, `autofillFill` | detail `autofill: true`, chooses the entry, remembers the assignment |
+| Fill passwords, codes, addresses, cards into other apps (autofill) | ✔ service of the system, finds the fields, request to the app (D-052, D-079) | `autofill.*`, capability `autofill` | `onAutofill`, `autofillFill` | detail `autofill: ["login", …]`, chooses the entry, remembers the assignment ([`docs/AUTOFILL.md`](docs/AUTOFILL.md)) |
+| Fill a special field of certain web pages | ✔ the list and the filling in (kind `custom`, D-079) | – (the same `autofill.*`) | – | `browser/fields.js` of its extension finds the fields |
 | Library (program) on Android | ✔ runs as a thread in the app (D-053) | – | the wrapper uses `startProgram` | – |
 | App in the tray, left click opens, menu “Lock” | ✔ icon, clicks, `window.hide` (D-055) | `tray.set`, `tray.select`, capability `tray` | `setTray`/`set_tray`, `onTraySelect` | names the menu, closing → hide |
-| Fill in passwords in the browser of the desktop | ✔ template of the extension, bridge `glacierpane-browser`, registration with the browser (D-057, D-077) | – (the same `autofill.*`) | `browserExtension` → `--browser-…` | its own extension in `browser/`, otherwise as on Android |
+| Fill in the same data in the browser of the desktop | ✔ template of the extension, bridge `glacierpane-browser`, registration with the browser (D-057, D-077) | – (the same `autofill.*`) | `browserExtension` → `--browser-…` | its own extension in `browser/`, otherwise as on Android |
 | A second start shows the running app | ✔ finds the running one, shows its window (D-056) | – (start argument `--single-instance`) | detail `singleInstance` | switches it on |
 | Remember settings across restarts | – | – | ✔ `app.load`/`app.save` (D-047) | calls it |
 | Bars wrap on the phone | ✔ `arrangement.ts` (depending on the content of the row) | – | – | – |

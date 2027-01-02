@@ -3,7 +3,9 @@ package eu.glacierpane.shell
 import android.app.Activity
 import android.app.PendingIntent
 import android.app.assist.AssistStructure
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BlendMode
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -29,14 +31,15 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
 import app.tauri.plugin.Channel
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.regex.Pattern
 
 /**
- * Autofill of the system (D-052): other apps and browsers ask for login data.
+ * Autofill of the system (D-052, D-079): other apps and browsers ask for data for their fields.
  *
- * Flow: Android asks [GlacierpaneAutofillService] as soon as the user taps a login field. The service looks for the user name
- * and password fields. If the app is running, it silently asks which entries match (`autofill.query` →
+ * Flow: Android asks [GlacierpaneAutofillService] as soon as the user taps a field. The service looks for fields of the
+ * kinds the app has chosen ([FieldNames]). The address of a page counts only from known browsers ([Browsers]). If the app is running, it silently asks which entries match (`autofill.query` →
  * `autofill.offer`, names only); it offers those, plus “<app> …” – in the list below the field and, from Android 11
  * on, in the keyboard bar. When the user taps one, Android starts [AutofillActivity], which reports the request to
  * the page ([AutofillBroker] → host → app: `autofill.request` with the package name or host name, and with `entry`
@@ -54,6 +57,7 @@ object AutofillBroker {
     val app: String?,
     val appName: String?,
     val domain: String?,
+    val kind: String,
     val fields: List<String>,
     val activity: AutofillActivity,
     val entry: String? = null,
@@ -97,7 +101,7 @@ object AutofillBroker {
    * Silently ask the app what matches. `reply` comes exactly once: with the entries or with null (the app is not
    * running, does not answer in time, cancelled).
    */
-  fun ask(app: String?, appName: String?, domain: String?, fields: List<String>, wait: Long, abort: CancellationSignal, reply: (List<Entry>?) -> Unit) {
+  fun ask(app: String?, appName: String?, domain: String?, kind: String, fields: List<String>, wait: Long, abort: CancellationSignal, reply: (List<Entry>?) -> Unit) {
     val id = UUID.randomUUID().toString()
     val k = synchronized(this) {
       channel?.also { ask[id] = reply }
@@ -105,7 +109,7 @@ object AutofillBroker {
     val end = { synchronized(this) { ask.remove(id) }?.invoke(null); Unit }
     Handler(Looper.getMainLooper()).postDelayed(end, wait)
     abort.setOnCancelListener { end() }
-    k.send(target(id, app, appName, domain, fields).put("question", true))
+    k.send(target(id, app, appName, domain, kind, fields).put("question", true))
   }
 
   /** The app's reply to a silent query. false: too late. */
@@ -115,26 +119,26 @@ object AutofillBroker {
     return true
   }
 
-  private fun target(id: String, app: String?, appName: String?, domain: String?, fields: List<String>): JSObject {
+  private fun target(id: String, app: String?, appName: String?, domain: String?, kind: String, fields: List<String>): JSObject {
     val target = JSObject()
     app?.let { target.put("app", it) }
     appName?.let { target.put("appName", it.take(256)) }
     domain?.let { target.put("domain", it) }
     val list = JSArray()
     fields.forEach { list.put(it) }
-    return JSObject().put("request", id).put("target", target).put("fields", list)
+    return JSObject().put("request", id).put("target", target).put("kind", kind).put("fields", list)
   }
 
   private fun report(k: Channel, a: Request) =
-    k.send(target(a.id, a.app, a.appName, a.domain, a.fields).also { o -> a.entry?.let { o.put("entry", it) } })
+    k.send(target(a.id, a.app, a.appName, a.domain, a.kind, a.fields).also { o -> a.entry?.let { o.put("entry", it) } })
 
-  /** The app's reply. false: unknown request (expired). */
+  /** The app's reply: values by field, null = cancelled. false: unknown request (expired). */
   @Synchronized
-  fun answer(id: String, user: String?, password: String?, cancel: Boolean): Boolean {
+  fun answer(id: String, values: Map<String, String>?): Boolean {
     val a = opened.remove(id) ?: return false
     // First send the app away, then finish the activity: that way the other app is in front afterwards.
     if (a.prefetched) app?.runOnUiThread { app?.moveTaskToBack(true) }
-    a.activity.stop(if (cancel) null else user to password)
+    a.activity.stop(values)
     return true
   }
 }
@@ -142,19 +146,17 @@ object AutofillBroker {
 /** Invisible activity between Android and the app: waits for the app's reply. */
 class AutofillActivity : Activity() {
   private var id: String? = null
-  private var userId: AutofillId? = null
-  private var passwordId: AutofillId? = null
+  /** Field of the protocol → field of the other app. */
+  private var ids: Map<String, AutofillId> = emptyMap()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    userId = autofillId(intent, USER)
-    passwordId = autofillId(intent, PASSWORD)
-    val fields = listOfNotNull(userId?.let { "username" }, passwordId?.let { "password" })
+    ids = (intent.getStringArrayExtra(FIELDS) ?: emptyArray()).zip(autofillIds(intent)).toMap()
     val fresh = UUID.randomUUID().toString()
     id = fresh
     val app = intent.getStringExtra(APP)
     val entry = intent.getStringExtra(ENTRY)
-    val request = AutofillBroker.Request(fresh, app, app?.let { appName(it) }, intent.getStringExtra(DOMAIN), fields, this, entry)
+    val request = AutofillBroker.Request(fresh, app, app?.let { appName(it) }, intent.getStringExtra(DOMAIN), intent.getStringExtra(KIND) ?: "login", ids.keys.toList(), this, entry)
     this.request = request
     // Entry chosen and the app is running: wait briefly for the reply, show the app only after that.
     val immediately = entry == null || !AutofillBroker.connected()
@@ -183,20 +185,20 @@ class AutofillActivity : Activity() {
   }
 
   @Suppress("DEPRECATION")
-  private fun autofillId(i: Intent, name: String): AutofillId? =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) i.getParcelableExtra(name, AutofillId::class.java) else i.getParcelableExtra(name)
+  private fun autofillIds(i: Intent): List<AutofillId> =
+    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) i.getParcelableArrayListExtra(IDS, AutofillId::class.java) else i.getParcelableArrayListExtra(IDS)) ?: emptyList()
 
   /** Result for Android; null = cancelled. */
-  fun stop(values: Pair<String?, String?>?) = runOnUiThread {
+  fun stop(values: Map<String, String>?) = runOnUiThread {
     wait.removeCallbacksAndMessages(null)
-    if (values == null) {
+    val filled = ids.filterKeys { values?.containsKey(it) == true }
+    if (values == null || filled.isEmpty()) {
       setResult(RESULT_CANCELED)
     } else {
-      val display = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply { setTextViewText(android.R.id.text1, values.first ?: "") }
+      val display = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply { setTextViewText(android.R.id.text1, applicationInfo.loadLabel(packageManager)) }
       @Suppress("DEPRECATION")
       val ds = Dataset.Builder(display)
-      userId?.let { ds.setValue(it, AutofillValue.forText(values.first ?: "")) }
-      passwordId?.let { ds.setValue(it, AutofillValue.forText(values.second ?: "")) }
+      filled.forEach { (name, id) -> ds.setValue(id, AutofillValue.forText(values[name])) }
       setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, ds.build()))
     }
     id = null
@@ -209,8 +211,9 @@ class AutofillActivity : Activity() {
   }
 
   companion object {
-    const val USER = "glacierpane.autofill.user"
-    const val PASSWORD = "glacierpane.autofill.password"
+    const val KIND = "glacierpane.autofill.kind"
+    const val FIELDS = "glacierpane.autofill.fields"
+    const val IDS = "glacierpane.autofill.ids"
     const val APP = "glacierpane.autofill.app"
     const val DOMAIN = "glacierpane.autofill.domain"
     const val ENTRY = "glacierpane.autofill.entry"
@@ -225,21 +228,21 @@ class GlacierpaneAutofillService : AutofillService() {
     val structure = request.fillContexts.lastOrNull()?.structure ?: return reply.onSuccess(null)
     val app = structure.activityComponent.packageName
     if (app == packageName) return reply.onSuccess(null) // not in our own app
-    val f = Fields().also { it.search(structure) }
-    if (f.password == null && f.user == null) return reply.onSuccess(null)
-    // Without a password field only if the field is clearly a user name (otherwise for every search).
-    if (f.password == null && !f.userCertain) return reply.onSuccess(null)
+    val search = Fields(isBrowser(app))
+    val f = search.search(structure, kinds()) ?: return reply.onSuccess(null)
+    val page = search.page
+    // Only encrypted pages, and those on this device.
+    if (page != null && page.encrypted == false && page.domain !in LOCAL) return reply.onSuccess(null)
 
-    val targetApp = if (f.domain == null) app else null // Browser: the page counts, not the browser
-    val fields = listOfNotNull(f.user?.let { "username" }, f.password?.let { "password" })
+    val targetApp = if (page == null) app else null // Browser: the page counts, not the browser
     val targetName = targetApp?.let { p ->
       try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString().trim().ifEmpty { null } } catch (_: Exception) { null }
     }
     // If the app is running, silently ask what matches (reply after WAIT ms at most, otherwise without entries).
-    AutofillBroker.ask(targetApp, targetName, f.domain, fields, WAIT, abort) { entries ->
+    AutofillBroker.ask(targetApp, targetName, page?.domain, f.kind, f.fields.keys.toList(), WAIT, abort) { entries ->
       Handler(Looper.getMainLooper()).post {
         try {
-          reply.onSuccess(buildReply(request, f, targetApp, entries.orEmpty()))
+          reply.onSuccess(buildReply(request, f, targetApp, page?.domain, entries.orEmpty()))
         } catch (_: IllegalStateException) {
           // already answered or expired
         }
@@ -247,10 +250,36 @@ class GlacierpaneAutofillService : AutofillService() {
     }
   }
 
+  /** Kinds of data the app has chosen (detail `autofill`, in the manifest by dev/android.mjs). */
+  private fun kinds(): Set<String> = try {
+    packageManager.getServiceInfo(ComponentName(this, GlacierpaneAutofillService::class.java), PackageManager.GET_META_DATA)
+      .metaData?.getString("glacierpane.autofill")
+  } catch (_: PackageManager.NameNotFoundException) {
+    null
+  }?.split(',')?.toSet() ?: setOf("login")
+
+  /** A browser we know, with the signature of its maker. */
+  @Suppress("DEPRECATION")
+  private fun isBrowser(app: String): Boolean {
+    val known = Browsers.KNOWN[app] ?: return false
+    return try {
+      val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        packageManager.getPackageInfo(app, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+      } else {
+        packageManager.getPackageInfo(app, PackageManager.GET_SIGNATURES).signatures
+      }
+      !signers.isNullOrEmpty() && signers.all { s ->
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) } in known
+      }
+    } catch (_: PackageManager.NameNotFoundException) {
+      false
+    }
+  }
+
   /** One suggestion per offered entry, plus “<app> …” to open the app. */
-  private fun buildReply(request: FillRequest, f: Fields, targetApp: String?, entries: List<AutofillBroker.Entry>): FillResponse {
+  private fun buildReply(request: FillRequest, f: FieldNames.Choice<AutofillId>, targetApp: String?, domain: String?, entries: List<AutofillBroker.Entry>): FillResponse {
     val name = applicationInfo.loadLabel(packageManager).toString()
-    val ids = listOfNotNull(f.user, f.password)
+    val ids = f.fields.values
     val inline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) request.inlineSuggestionsRequest else null
     val inlineSeats = inline?.maxSuggestionCount ?: 0
     val reply = FillResponse.Builder()
@@ -258,10 +287,11 @@ class GlacierpaneAutofillService : AutofillService() {
     suggestions.forEachIndexed { i, (title, subtitle, entry) ->
       val intent = Intent(this, AutofillActivity::class.java)
         .putExtra(AutofillActivity.APP, targetApp)
-        .putExtra(AutofillActivity.DOMAIN, f.domain)
+        .putExtra(AutofillActivity.DOMAIN, domain)
+        .putExtra(AutofillActivity.KIND, f.kind)
+        .putExtra(AutofillActivity.FIELDS, f.fields.keys.toTypedArray())
+        .putParcelableArrayListExtra(AutofillActivity.IDS, ArrayList(ids))
         .apply {
-          f.user?.let { putExtra(AutofillActivity.USER, it) }
-          f.password?.let { putExtra(AutofillActivity.PASSWORD, it) }
           entry?.let { putExtra(AutofillActivity.ENTRY, it) }
         }
       val sender = PendingIntent.getActivity(this, ((System.nanoTime() + i) and 0xffffff).toInt(), intent, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE).intentSender
@@ -313,54 +343,51 @@ class GlacierpaneAutofillService : AutofillService() {
     /** How long the service waits for the app's entries before it offers without them. */
     const val WAIT = 800L
     const val MAX_ENTRIES = 8
+    private val LOCAL = setOf("localhost", "127.0.0.1", "[::1]", "::1")
     /** A filter that matches any text in the field. */
     val ALL: Pattern = Pattern.compile(".*", Pattern.DOTALL)
   }
 }
 
-/** Looks for the user name and the password field in a screen of the other app. */
-private class Fields {
-  var user: AutofillId? = null
-  var userCertain = false
-  var password: AutofillId? = null
-  var domain: String? = null
-  /** Last text field before the password field: usually the user name. */
-  private var before: AutofillId? = null
+/** The text fields of a screen of the other app, each with the page it belongs to. */
+private class Fields(private val isBrowser: Boolean) {
+  /** Host name of a page and whether it is encrypted (null: the browser does not say). */
+  data class Page(val domain: String, val encrypted: Boolean?)
 
-  fun search(s: AssistStructure) {
-    for (i in 0 until s.windowNodeCount) go(s.getWindowNodeAt(i).rootViewNode)
-    if (user == null) user = before
+  private val all = mutableListOf<Pair<Page?, FieldNames.Found<AutofillId>>>()
+  var page: Page? = null
+    private set
+
+  /** Kind and fields for the field the user is in; only fields of the same page. */
+  fun search(s: AssistStructure, wanted: Set<String>): FieldNames.Choice<AutofillId>? {
+    for (i in 0 until s.windowNodeCount) go(s.getWindowNodeAt(i).rootViewNode, null)
+    page = (all.firstOrNull { it.second.focused } ?: all.firstOrNull { it.second.result?.name == "password" } ?: all.firstOrNull { it.second.result != null } ?: return null).first
+    return FieldNames.choose(all.filter { it.first == page }.map { it.second }, wanted)
   }
 
-  private fun go(n: AssistStructure.ViewNode) {
-    if (domain == null && !n.webDomain.isNullOrBlank()) domain = n.webDomain
-    if (n.visibility == View.VISIBLE && n.autofillId != null && n.autofillType == View.AUTOFILL_TYPE_TEXT) check(n)
-    for (i in 0 until n.childCount) go(n.getChildAt(i))
+  private fun go(n: AssistStructure.ViewNode, above: Page?) {
+    val scheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) n.webScheme else null
+    val page = n.webDomain?.takeIf { isBrowser && it.isNotBlank() }?.let { Page(it.lowercase(), scheme?.let { s -> s == "https" }) } ?: above
+    val id = n.autofillId
+    if (n.visibility == View.VISIBLE && n.alpha >= 0.5f && id != null && n.autofillType == View.AUTOFILL_TYPE_TEXT) {
+      all += page to FieldNames.Found(id, FieldNames.of(clues(n)), n.isFocused)
+    }
+    for (i in 0 until n.childCount) go(n.getChildAt(i), page)
   }
 
-  private fun check(n: AssistStructure.ViewNode) {
-    val hints = (n.autofillHints?.toList() ?: emptyList()).map { it.lowercase() }
+  private fun clues(n: AssistStructure.ViewNode): FieldNames.Clues {
     val html = n.htmlInfo?.attributes?.associate { it.first.lowercase() to (it.second ?: "").lowercase() } ?: emptyMap()
-    val words = listOfNotNull(n.idEntry, n.hint, html["name"], html["id"]).joinToString(" ").lowercase()
     val variant = n.inputType and InputType.TYPE_MASK_VARIATION
-    val isText = n.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT
-
-    val pw = hints.any { "password" in it } || html["type"] == "password" ||
-      (html["autocomplete"] ?: "").let { "password" in it } ||
-      (isText && variant in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) ||
-      (n.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER && n.inputType and InputType.TYPE_NUMBER_VARIATION_PASSWORD != 0)
-    if (pw) {
-      if (password == null) password = n.autofillId
-      return
-    }
-    val safe = hints.any { it in setOf("username", "emailaddress", View.AUTOFILL_HINT_USERNAME.lowercase(), View.AUTOFILL_HINT_EMAIL_ADDRESS.lowercase()) } ||
-      (html["autocomplete"] ?: "").let { "username" in it || it == "email" } || html["type"] == "email" ||
-      (isText && variant in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-    val probable = safe || Regex("user|login|e-?mail|account|account|user|login").containsMatchIn(words)
-    if (user == null && probable) {
-      user = n.autofillId
-      userCertain = safe || probable
-    }
-    if (password == null && (isText || html["type"].let { it == null || it == "text" || it == "email" || it == "tel" })) before = n.autofillId
+    val kind = n.inputType and InputType.TYPE_MASK_CLASS
+    val isText = kind == InputType.TYPE_CLASS_TEXT
+    return FieldNames.Clues(
+      hints = n.autofillHints?.map { it.lowercase() } ?: emptyList(),
+      autocomplete = html["autocomplete"] ?: "",
+      htmlType = html["type"],
+      words = listOfNotNull(n.idEntry, n.hint, html["name"], html["id"]).joinToString(" ").lowercase(),
+      password = (isText && variant in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) ||
+        (kind == InputType.TYPE_CLASS_NUMBER && variant == InputType.TYPE_NUMBER_VARIATION_PASSWORD),
+      email = isText && variant in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS),
+    )
   }
 }

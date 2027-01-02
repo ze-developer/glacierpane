@@ -3,7 +3,7 @@
 //
 // - Secrets (`secret.*`, D-051): encrypted with a key in the Android Keystore that can only be used after fingerprint
 //   or face (BiometricPrompt).
-// - Autofill (`autofill.*`, D-052): other apps and browsers ask for login data via the system's autofill; the request
+// - Autofill (`autofill.*`, D-052): other apps and browsers ask for data for their fields via the system's autofill; the request
 //   goes to the app, its reply back to the system.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { type Autofill, type AutofillRequest, type Secrets, ServiceError } from "./window.ts";
@@ -44,7 +44,7 @@ export const androidAutofill: Autofill = {
   status: () => shell("autofillStatus"),
   enable: () => shell("enableAutofill"),
   async answer(request, values) {
-    await shell("answerAutofill", { request, user: values?.username ?? null, password: values?.password ?? null, cancel: values === null });
+    await shell("answerAutofill", { request, values: JSON.stringify(values ?? {}), cancel: values === null });
   },
   async offer(request, entries) {
     await shell("offerAutofill", { request, entries: JSON.stringify(entries) });

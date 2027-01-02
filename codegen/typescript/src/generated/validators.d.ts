@@ -71,6 +71,8 @@ export declare const SecretCheck: Validator;
 export declare const SecretStore: Validator;
 export declare const SecretLoad: Validator;
 export declare const SecretDelete: Validator;
+export declare const AutofillKind: Validator;
+export declare const AutofillField: Validator;
 export declare const AutofillRequestEvent: Validator;
 export declare const AutofillQueryEvent: Validator;
 export declare const AutofillOffer: Validator;

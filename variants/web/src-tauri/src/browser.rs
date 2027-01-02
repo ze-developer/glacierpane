@@ -4,7 +4,7 @@
 //! on 127.0.0.1 and puts port, secret and the ids of the extension into `glacierpane-autofill/<app-id>` (folder of the
 //! user). The bridge `glacierpane-browser`, which the browser starts for
 //! the extension, connects once per message: one line with the secret, one line of JSON `{kind: "query"|"request",
-//! domain, fields, entry?}`; the host replies with one line (`offer`, `fill`, `cancel`). In between, the request goes
+//! domain, data, fields, entry?}` (`data`: the kind, D-079); the host replies with one line (`offer`, `fill`, `cancel`). In between, the request goes
 //! to the page as `gp:autofill` and from there to the app as `autofill.query`/`autofill.request`; the app's reply comes
 //! back via `gp_autofill_reply`.
 //!
@@ -54,6 +54,32 @@ impl Extension {
     }
 }
 
+/// Kinds of data (D-079) the app has chosen: `--autofill=login,card`; without it only the login.
+pub fn kinds_from_args(args: impl Iterator<Item = String>) -> Vec<String> {
+    args.filter_map(|a| a.strip_prefix("--autofill=").map(|k| k.split(',').map(str::to_owned).collect())).last().unwrap_or_else(|| vec!["login".to_owned()])
+}
+
+/// The kind a field belongs to; `None`: no such field. As in the specification (`AutofillField`).
+fn kind_of(field: &str) -> Option<&'static str> {
+    Some(match field {
+        "username" | "password" => "login",
+        "oneTimeCode" => "code",
+        "name" | "givenName" | "familyName" | "organization" | "email" | "phone" | "street" | "street2" | "postalCode" | "city" | "region" | "country" => "address",
+        "cardNumber" | "cardHolder" | "cardExpiry" | "cardExpiryMonth" | "cardExpiryYear" | "cardCode" => "card",
+        _ => {
+            let name = field.strip_prefix("custom:")?;
+            ((1..=64).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))).then_some("custom")?
+        }
+    })
+}
+
+/// Kind and fields of a message: known, all of one kind, and chosen by the app.
+fn requested<'a>(m: &'a Value, chosen: &[String]) -> Option<(&'static str, Vec<&'a str>)> {
+    let fields: Vec<&str> = m.get("fields")?.as_array()?.iter().filter_map(Value::as_str).take(20).collect();
+    let kind = kind_of(fields.first()?)?;
+    (chosen.iter().any(|k| k == kind) && fields.iter().all(|f| kind_of(f) == Some(kind))).then_some((kind, fields))
+}
+
 /// Name of the bridge in the browser: the id of the app, with the characters that browsers allow there. The same rule
 /// as `nativeName` in dev/browser.mjs.
 fn native_name(app: &str) -> String {
@@ -71,6 +97,8 @@ const WAIT_CHOICE: Duration = Duration::from_secs(600);
 pub struct AutofillState {
     /// Id of the app if it has a browser extension.
     pub app: Option<String>,
+    /// Kinds of data the app has chosen (D-079).
+    pub kinds: Vec<String>,
     opened: HashMap<String, mpsc::Sender<Value>>,
 }
 
@@ -133,7 +161,8 @@ fn answer(app: &AppHandle, row: &str) -> Value {
     let kind = m.get("kind").and_then(Value::as_str).unwrap_or("");
     let domain = m.get("domain").and_then(Value::as_str).filter(|d| !d.is_empty() && d.len() <= 256 && !d.contains(char::is_whitespace));
     let Some(domain) = domain else { return json!({"kind": "error", "message": "domain is missing"}) };
-    let fields: Vec<&str> = m.get("fields").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter(|f| *f == "username" || *f == "password").take(2).collect();
+    let chosen = app.state::<Mutex<AutofillState>>().lock().map(|z| z.kinds.clone()).unwrap_or_default();
+    let Some((data, fields)) = requested(&m, &chosen) else { return json!({"kind": "none"}) };
     let entry = m.get("entry").and_then(Value::as_str).filter(|e| !e.is_empty() && e.len() <= 256);
     let question = match kind {
         "query" => true,
@@ -147,7 +176,7 @@ fn answer(app: &AppHandle, row: &str) -> Value {
     if let Ok(mut z) = app.state::<Mutex<AutofillState>>().lock() {
         z.opened.insert(request.clone(), tx);
     }
-    let mut req = json!({"request": request, "target": {"domain": domain}, "fields": fields});
+    let mut req = json!({"request": request, "target": {"domain": domain}, "kind": data, "fields": fields});
     if question {
         req["question"] = true.into();
     } else if let Some(e) = entry {
@@ -202,13 +231,12 @@ pub fn gp_autofill_reply(
     request: String,
     kind: String,
     entries: Option<Value>,
-    user: Option<String>,
-    password: Option<String>,
+    values: Option<HashMap<String, String>>,
 ) -> Result<(), String> {
     let tx = state.lock().map_err(|e| e.to_string())?.opened.remove(&request).ok_or("expired: the request is no longer valid")?;
     let reply = match kind.as_str() {
         "offer" => json!({"kind": "offer", "entries": entries.unwrap_or_else(|| json!([]))}),
-        "fill" => json!({"kind": "fill", "username": user, "password": password}),
+        "fill" => json!({"kind": "fill", "values": values.unwrap_or_default()}),
         _ => json!({"kind": "cancel"}),
     };
     tx.send(reply).map_err(|_| "expired: the request is no longer valid".to_owned())
@@ -240,7 +268,7 @@ fn bridge() -> Result<PathBuf, String> {
 fn manifest(name: &str, path: &Path, allowed: (&str, String)) -> String {
     let mut m = json!({
         "name": name,
-        "description": format!("Fills login data from {name} into the browser"),
+        "description": format!("Fills data from {name} into the browser"),
         "path": path.to_string_lossy(),
         "type": "stdio",
     });
@@ -370,6 +398,20 @@ mod tests {
         let both = read(&["--browser-firefox={1-2}", &format!("--browser-chrome={chrome}")]).unwrap();
         assert_eq!(both, Extension { firefox: Some("{1-2}".into()), chrome: Some(chrome.into()) });
         assert_eq!(read(&["--browser-chrome=too-short", "--browser-firefox="]), None);
+    }
+
+    #[test]
+    fn only_kinds_the_app_has_chosen() {
+        let kinds = |a: &[&str]| kinds_from_args(a.iter().map(|s| (*s).to_owned()));
+        assert_eq!(kinds(&["host", "--browser-chrome=x"]), ["login"]);
+        assert_eq!(kinds(&["--autofill=login,card"]), ["login", "card"]);
+        let chosen = kinds(&["--autofill=login,custom"]);
+        let ask = |fields: Value| requested(&json!({"fields": fields}), &chosen).map(|(k, f)| (k, f.len()));
+        assert_eq!(ask(json!(["username", "password"])), Some(("login", 2)));
+        assert_eq!(ask(json!(["custom:article"])), Some(("custom", 1)));
+        for not in [json!(["cardNumber"]), json!(["username", "custom:a"]), json!(["pin"]), json!(["custom:"]), json!([])] {
+            assert_eq!(ask(not.clone()), None, "{not}");
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { findCommand, parseShortcut } from "../src/shortcuts.ts";
 import { styleToCss } from "../src/style.ts";
 import type { AudioPipe } from "../src/audio.ts";
 import type { Transport } from "../src/transport.ts";
-import type { WindowApi } from "../src/window.ts";
+import type { AutofillRequest, WindowApi } from "../src/window.ts";
 
 function setup(audio?: AudioPipe) {
   const sent: Record<string, unknown>[] = [];
@@ -67,6 +67,19 @@ describe("Runtime", () => {
     expect(sent).toContainEqual(expect.objectContaining({ event: "error", code: "invalid-message", path: "/tree/props/onClick", re: 5 }));
     expect(sent.at(-1)).toMatchObject({ re: 5, ok: false });
     expect(rt.getState().tree).toBeNull();
+  });
+
+  it("autofill: passes on only values for requested fields (D-079)", async () => {
+    const { rt, app, hello, win } = setup();
+    let ask: (a: AutofillRequest) => void = () => {};
+    const answer = vi.fn(async () => {});
+    win.autofill = { subscribe: (cb) => void (ask = cb), status: vi.fn(), enable: vi.fn(), answer, offer: vi.fn() };
+    await rt.start();
+    hello();
+    await new Promise((r) => setTimeout(r, 5));
+    ask({ request: "r1", target: { domain: "shop.example.com" }, kind: "card", fields: ["cardNumber", "cardExpiry"] });
+    app({ op: "autofill.fill", id: 7, request: "r1", password: "x", values: { cardNumber: "4111", cardCode: "123" } });
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith("r1", { cardNumber: "4111" }));
   });
 
   it("reports broken JSON", async () => {

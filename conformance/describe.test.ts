@@ -50,6 +50,32 @@ app.run()` },
   expect(readFileSync(join(o, "options"), "utf8").trim().split("\n")).toEqual(["--app-id", "com.example.pass", "--browser-firefox={1}", "--browser-chrome=abc"]);
 }, 30_000);
 
+// Kinds of data for autofill (D-079): in the details and as a start option; an unknown kind is a mistake in the app.
+it.each([
+  { sdk: "typescript", file: "app.ts", cmd: "pnpm", args: ["exec", "tsx"],
+    code: (kinds: string) => `import { App, Label } from ${JSON.stringify(join(repo, "sdks/typescript/src/index.ts"))};
+const app = new App({ id: "com.example.pass", name: "Pass", autofill: ${kinds} as never, browserExtension: { chrome: "abc" } });
+app.window(() => Label("x")); app.run();` },
+  { sdk: "python", file: "app.py", cmd: "python3", args: [],
+    code: (kinds: string) => `from glacierpane import App, Label
+app = App(id="com.example.pass", name="Pass", autofill=${kinds}, browser_extension={"chrome": "abc"})
+app.window(lambda: Label("x"))
+app.run()` },
+])("$sdk: kinds of data reach packager and host", async ({ file, code, cmd, args }) => {
+  const o = mkdtempSync(join(tmpdir(), "gp-kinds-"));
+  writeFileSync(join(o, "host"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(join(o, "options"))}\n`);
+  chmodSync(join(o, "host"), 0o755);
+  const run = (kinds: string, env: Record<string, string> = {}) => {
+    writeFileSync(join(o, file), code(kinds));
+    return promisify(execFile)(cmd, [...args, join(o, file)], { cwd: folder, env: { ...process.env, PYTHONPATH: join(repo, "sdks/python"), GLACIERPANE_HOST: join(o, "host"), ...env }, timeout: 20_000 });
+  };
+  await run(`["login", "card"]`, { GLACIERPANE_DESCRIBE: join(o, "details.json") });
+  expect(JSON.parse(readFileSync(join(o, "details.json"), "utf8")).autofill).toEqual(["login", "card"]);
+  await run(`["login", "card"]`);
+  expect(readFileSync(join(o, "options"), "utf8").trim().split("\n")).toEqual(["--app-id", "com.example.pass", "--browser-chrome=abc", "--autofill=login,card"]);
+  await expect(run(`["bank"]`)).rejects.toThrow(/unknown kind/);
+}, 30_000);
+
 // What the packager takes along from a Python app (sdks/python/glacierpane/package.py).
 it("python: modules of the app are found, the standard library and optional ones are not", async () => {
   const o = mkdtempSync(join(tmpdir(), "gp-module-"));

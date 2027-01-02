@@ -13,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { kindsOf } from "./browser.mjs";
 
 const hostDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(hostDir, "../..");
@@ -105,7 +106,7 @@ writeFileSync(
 const shell = join(tauriDir, "gen/android/app/src/main/java/eu/glacierpane/shell");
 rmSync(shell, { recursive: true, force: true });
 mkdirSync(shell, { recursive: true });
-for (const d of ["Shell.kt", "Media.kt", "Secret.kt", "Autofill.kt"]) cpSync(join(hostDir, "src-android", d), join(shell, d));
+for (const d of ["Shell.kt", "Media.kt", "Secret.kt", "Autofill.kt", "FieldNames.kt", "Browsers.kt"]) cpSync(join(hostDir, "src-android", d), join(shell, d));
 // Libraries for fingerprint (Secret.kt) and the keyboard bar (Autofill.kt).
 const dependent = ['implementation("androidx.biometric:biometric:1.1.0")', 'implementation("androidx.autofill:autofill:1.1.0")'];
 const gradleText = readFileSync(gradle, "utf8");
@@ -124,12 +125,14 @@ const AF_END = "        <!-- /glacierpane-autofill -->\n";
 let mxml = readFileSync(manifest, "utf8");
 const ASK_AF = "    <!-- glacierpane-autofill-queries -->\n";
 mxml = mxml.replace(new RegExp(`${AF_START}[\\s\\S]*?${AF_END}`), "").replace(new RegExp(`${ASK_AF}[\\s\\S]*?${ASK_AF}`), "");
-if (autofill) {
+const kinds = kindsOf(autofill);
+if (kinds.length) {
   const block =
     AF_START +
     `        <service android:name="eu.glacierpane.shell.GlacierpaneAutofillService" android:label="${name.replace(/[<>&"]/g, "")}" android:permission="android.permission.BIND_AUTOFILL_SERVICE" android:exported="true">\n` +
     `            <intent-filter><action android:name="android.service.autofill.AutofillService" /></intent-filter>\n` +
     `            <meta-data android:name="android.autofill" android:resource="@xml/glacierpane_autofill" />\n` +
+    `            <meta-data android:name="glacierpane.autofill" android:value="${kinds.join(",")}" />\n` +
     `        </service>\n` +
     `        <activity android:name="eu.glacierpane.shell.AutofillActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />\n` +
     AF_END;

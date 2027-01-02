@@ -141,6 +141,48 @@ export type ImageProps1 =
  */
 export type DataSet = DataSet1;
 /**
+ * Kind of data of a request (D-079): login (username, password), code (oneTimeCode), address (person and address), card (payment card), custom (fields the app's browser extension finds itself). Missing: login. An app only gets the kinds it has chosen in its detail `autofill`.
+ *
+ * This interface was referenced by `GlacierpaneSchema`'s JSON-Schema
+ * via the `definition` "AutofillKind".
+ */
+export type AutofillKind = "login" | "code" | "address" | "card" | "custom";
+/**
+ * A field to fill in (D-079). cardExpiry is “MM/YY”. custom:<name>: named by the app's browser extension.
+ *
+ * This interface was referenced by `GlacierpaneSchema`'s JSON-Schema
+ * via the `definition` "AutofillField".
+ */
+export type AutofillField = AutofillField1 & AutofillField2;
+export type AutofillField1 =
+  | (
+      | "username"
+      | "password"
+      | "oneTimeCode"
+      | "name"
+      | "givenName"
+      | "familyName"
+      | "organization"
+      | "email"
+      | "phone"
+      | "street"
+      | "street2"
+      | "postalCode"
+      | "city"
+      | "region"
+      | "country"
+      | "cardNumber"
+      | "cardHolder"
+      | "cardExpiry"
+      | "cardExpiryMonth"
+      | "cardExpiryYear"
+      | "cardCode"
+    )
+  | {
+      [k: string]: unknown | undefined;
+    };
+export type AutofillField2 = string;
+/**
  * Request app → host (client audio, D-030): open an audio file to play it where the user is. A file opened before is closed – even if opening fails. Reply: result {sampleRate, channels, duration (s or null), output ("sound" or "muted (reason)"), buffers: {wave, spectrum, history} or null}. The app passes the buffers (wave as Ring, spectrum as Complete, history as Growing; format spec/buffer.md) as `live` to Trends. Errors: "unsupported" (the variant cannot play sound) or "audio" (file not readable, format unknown …). Without the capability "audio" in the host's hello: do not send.
  *
  * This interface was referenced by `GlacierpaneSchema`'s JSON-Schema
@@ -2087,7 +2129,7 @@ export interface SecretDelete {
   name: string;
 }
 /**
- * Host → app (D-052): another app or page wants login data (Android: autofill of the system, the user has chosen this app for it and tapped it; desktop: browser extension, D-057). The app shows matching entries or lets the user choose and answers with autofill.fill or autofill.cancel. Only sent with the capability "autofill".
+ * Host → app (D-052): another app or page wants data for its fields (Android: autofill of the system, the user has chosen this app for it and tapped it; desktop: browser extension, D-057). The app shows matching entries or lets the user choose and answers with autofill.fill or autofill.cancel. Only sent with the capability "autofill".
  *
  * This interface was referenced by `GlacierpaneSchema`'s JSON-Schema
  * via the `definition` "AutofillRequestEvent".
@@ -2109,19 +2151,236 @@ export interface AutofillRequestEvent {
     appName?: string;
     domain?: string;
   };
+  kind?: AutofillKind;
   /**
-   * Which fields the other app has.
+   * Which fields the other app has. All are of the same kind.
    *
-   * @maxItems 2
+   * @maxItems 20
    */
-  fields: [] | ["username" | "password"] | ["username" | "password", "username" | "password"];
+  fields:
+    | []
+    | [AutofillField]
+    | [AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField, AutofillField, AutofillField, AutofillField]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ];
   /**
    * The user has chosen this entry from autofill.offer (added 2026-12-19): answer with autofill.fill without asking back if possible (e.g. unlocked). The host brings the app to the front only if no reply comes right away; then it may ask (unlock) and fill in afterwards.
    */
   entry?: string;
 }
 /**
- * Host → app (D-052, added 2026-12-19): the user has entered a login field of another app. Silently ask which entries match – show nothing, the app stays where it is. The app answers immediately with autofill.offer (even empty, e.g. if it is locked) or not at all; after a short time the host makes the offer without it. If the user chooses an entry, autofill.request arrives with entry. Only sent with the capability "autofill".
+ * Host → app (D-052, added 2026-12-19): the user has entered a field of another app that matches a kind the app has chosen. Silently ask which entries match – show nothing, the app stays where it is. The app answers immediately with autofill.offer (even empty, e.g. if it is locked) or not at all; after a short time the host makes the offer without it. If the user chooses an entry, autofill.request arrives with entry. Only sent with the capability "autofill".
  *
  * This interface was referenced by `GlacierpaneSchema`'s JSON-Schema
  * via the `definition` "AutofillQueryEvent".
@@ -2140,12 +2399,229 @@ export interface AutofillQueryEvent {
     appName?: string;
     domain?: string;
   };
+  kind?: AutofillKind;
   /**
-   * Which fields the other app has.
+   * Which fields the other app has. All are of the same kind.
    *
-   * @maxItems 2
+   * @maxItems 20
    */
-  fields: [] | ["username" | "password"] | ["username" | "password", "username" | "password"];
+  fields:
+    | []
+    | [AutofillField]
+    | [AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField, AutofillField, AutofillField]
+    | [AutofillField, AutofillField, AutofillField, AutofillField, AutofillField, AutofillField, AutofillField]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ]
+    | [
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField,
+        AutofillField
+      ];
 }
 /**
  * Request app → host (D-052, added 2026-12-19): reply to autofill.query – offer these entries for choosing (Android: list below the field and bar of the keyboard). Only names, no passwords: the host fetches the values only after the choice with autofill.request {entry}. Reply: result {}; error "expired" (too late, the host already makes the offer without them).
@@ -4524,7 +5000,7 @@ export interface AutofillStatus {
   id: Id;
 }
 /**
- * Request app → host (D-052): ask the user whether this app may fill login data into other apps (Android: question of the system). Reply: result {"enabled": boolean} after the choice; error "unsupported".
+ * Request app → host (D-052): ask the user whether this app may fill data into other apps (Android: question of the system). Reply: result {"enabled": boolean} after the choice; error "unsupported".
  *
  * This interface was referenced by `GlacierpaneSchema`'s JSON-Schema
  * via the `definition` "AutofillEnable".
@@ -4545,6 +5021,12 @@ export interface AutofillFill {
   request: string;
   username?: string;
   password?: string;
+  /**
+   * Values by field (D-079). The host fills in only fields that were in the request.
+   */
+  values?: {
+    [k: string]: string | undefined;
+  };
 }
 /**
  * Request app → host (D-052): reject autofill.request (fill in nothing). Reply: result {}.

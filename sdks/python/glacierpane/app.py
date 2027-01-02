@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Union
 
 from . import store, bundle, folder
 from .components import El, _menu
@@ -34,7 +34,7 @@ def _beside_app(path: str) -> str:
     return str(beside if beside.exists() else Path(path).resolve())
 
 
-def _describe(id: str, name: str, icon: Optional[str], autofill: bool = False,
+def _describe(id: str, name: str, icon: Optional[str], autofill: Union[bool, list[str]] = False,
                  file_types: Iterable[dict[str, Any]] = (), url_schemes: Iterable[str] = (),
                  browser_extension: Optional[dict[str, str]] = None) -> None:
     """Describe mode (docs/DISTRIBUTION.md, section 2): the packager only wants the app's details. They go into the
@@ -45,6 +45,20 @@ def _describe(id: str, name: str, icon: Optional[str], autofill: bool = False,
                                           **({"browserExtension": browser_extension} if browser_extension else {}),
                                           "fileTypes": list(file_types), "urlSchemes": list(url_schemes)}), encoding="utf-8")
         raise SystemExit(0)
+
+
+_AUTOFILL_KINDS = ("login", "code", "address", "card", "custom")
+
+
+def _autofill_kinds(autofill: Union[bool, Iterable[str]]) -> Union[bool, list[str]]:
+    """The kinds the app has chosen (D-079); an unknown one is a mistake in the app."""
+    if isinstance(autofill, bool):
+        return autofill
+    kinds = [autofill] if isinstance(autofill, str) else list(autofill)
+    for k in kinds:
+        if k not in _AUTOFILL_KINDS:
+            raise ValueError(f"autofill: unknown kind {k!r} (allowed: {', '.join(_AUTOFILL_KINDS)})")
+    return kinds or False
 
 
 def _to_open(types: list[dict[str, Any]]) -> list[str]:
@@ -83,7 +97,7 @@ class App:
         host: Optional[str] = None,
         icon: Optional[str] = None,
         places: Optional[Iterable[tuple[str, str]]] = None,
-        autofill: bool = False,
+        autofill: Union[bool, Iterable[str]] = False,
         browser_extension: Optional[dict[str, str]] = None,
         single_instance: bool = False,
         file_types: Optional[Iterable[dict[str, Any]]] = None,
@@ -93,8 +107,10 @@ class App:
         window, taskbar and Alt+Tab (D-028).
         ``places``: places for file dialogs when the app does not run on the user's computer, e.g. ``[("Music",
         "/srv/music")]`` – applies to every ``open_dialog`` without ``places`` of its own.
-        ``autofill``: the app offers login data to other apps (Android: autofill service in the package, D-052;
-        desktop: with ``browser_extension``); requests arrive via ``on_autofill``.
+        ``autofill``: the app fills in fields of other apps (Android: autofill service in the package, D-052;
+        desktop: with ``browser_extension``); requests arrive via ``on_autofill``. Name the kinds of data the app
+        really offers, e.g. ``["login", "card"]`` (also ``"code"``, ``"address"``, ``"custom"``); it gets no others.
+        ``True`` is ``["login"]``. What to watch out for: docs/AUTOFILL.md.
         ``browser_extension``: ids of the app's own browser extension (D-077), only with ``autofill``, e.g.
         ``{"firefox": "{…}", "chrome": "…"}`` – the host answers only these extensions. How to build one:
         variants/web/browser/README.md.
@@ -112,13 +128,13 @@ class App:
         self._theme = dict(theme or {})
         self._host = host
         self._single = single_instance
-        self._autofill = autofill
+        self._autofill = _autofill_kinds(autofill)
         self._browser_extension = dict(browser_extension or {})
         self._icon = (bundle.icon() or _beside_app(icon)) if icon else None
         self._file_types = list(file_types or [])
         # : The app's own schemes, in lower case.
         self.url_schemes = [s.lower() for s in url_schemes or []]
-        _describe(id, name, self._icon, autofill, self._file_types, self.url_schemes, self._browser_extension)
+        _describe(id, name, self._icon, self._autofill, self._file_types, self.url_schemes, self._browser_extension)
         self._places = [(str(n), str(Path(p).resolve())) for n, p in (places or [])]
         self._render_fn: Optional[Callable[[], El]] = None
         self._commands: dict[str, tuple[dict[str, Any], Callable[[], Any]]] = {}
@@ -360,16 +376,17 @@ class App:
         self._service({"op": "secret.delete", "name": name}, on_result, lambda r: None)
 
     def on_autofill(self, fn: Callable[[dict[str, Any]], Any]) -> Callable[[dict[str, Any]], Any]:
-        """Decorator: another app wants login data (``{"request", "target": {"app", "appName", "domain"}, "fields",
-        "entry"?}``). Answer with ``autofill_fill`` or ``autofill_cancel``. Only with ``App(autofill=True)``.
+        """Decorator: another app wants data for its fields (``{"request", "target": {"app", "appName", "domain"},
+        "kind", "fields", "entry"?}``). Answer with ``autofill_fill`` or ``autofill_cancel``. Only with
+        ``App(autofill=…)``. ``kind``: one of the kinds named there (D-079).
         ``entry``: the user has chosen this entry from ``on_autofill_query`` – fill it in without asking back if
         possible."""
         self._autofill_handler = fn
         return fn
 
     def on_autofill_query(self, fn: Callable[[dict[str, Any]], list[dict[str, Any]]]) -> Callable[[dict[str, Any]], list[dict[str, Any]]]:
-        """Decorator: silently ask which entries match (``{"request", "target", "fields"}``) as soon as the user
-        enters a login field. Show nothing, quickly return a list (``[{"id", "title", "subtitle"?}]``, only names,
+        """Decorator: silently ask which entries match (``{"request", "target", "kind", "fields"}``) as soon as
+        the user enters a matching field. Show nothing, quickly return a list (``[{"id", "title", "subtitle"?}]``, only names,
         no passwords; locked: ``[]``). If the user chooses one, ``on_autofill`` is called with ``entry``."""
         self._autofill_query_handler = fn
         return fn
@@ -379,16 +396,20 @@ class App:
         self._service({"op": "autofill.status"}, on_result, lambda r: r)
 
     def autofill_enable(self, on_result: Optional[Callable[[Optional[bool], Optional[str]], Any]] = None) -> None:
-        """Ask the user whether this app may fill login data into other apps."""
+        """Ask the user whether this app may fill data into other apps."""
         self._service({"op": "autofill.enable"}, on_result, lambda r: bool(r.get("enabled")))
 
-    def autofill_fill(self, request: str, username: Optional[str] = None, password: Optional[str] = None, on_result: Optional[Callable[[None, Optional[str]], Any]] = None) -> None:
-        """Reply to a request: fill in these values (error ``expired``: no longer valid)."""
+    def autofill_fill(self, request: str, username: Optional[str] = None, password: Optional[str] = None, on_result: Optional[Callable[[None, Optional[str]], Any]] = None,
+                      *, values: Optional[dict[str, str]] = None) -> None:
+        """Reply to a request: fill in these values (error ``expired``: no longer valid). ``values``: by field, e.g.
+        ``{"cardNumber": "…", "cardExpiry": "12/29"}``; only requested fields count."""
         msg: dict[str, Any] = {"op": "autofill.fill", "request": request}
         if username is not None:
             msg["username"] = username
         if password is not None:
             msg["password"] = password
+        if values:
+            msg["values"] = values
         self._service(msg, on_result, lambda r: None)
 
     def autofill_cancel(self, request: str, on_result: Optional[Callable[[None, Optional[str]], Any]] = None) -> None:
@@ -558,6 +579,7 @@ class App:
             self._proc = subprocess.Popen(
                 [host, "--app-id", self.id, *(["--single-instance"] if self._single else []),
                  *(f"--browser-{b}={i}" for b, i in self._browser_extension.items() if self._autofill and i),
+                 *([f"--autofill={','.join(self._autofill)}"] if isinstance(self._autofill, list) and any(self._browser_extension.values()) else []),
                  *(["--drop"] if self._file_types else []), *_to_open(self._file_types)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                 encoding="utf-8", bufsize=1,
             )
@@ -660,7 +682,7 @@ class App:
                     self.render()
                 elif event == "autofill.request":
                     if self._autofill_handler is not None:
-                        self._autofill_handler({k: msg[k] for k in ("request", "target", "fields", "entry") if k in msg})
+                        self._autofill_handler({"kind": "login", **{k: msg[k] for k in ("request", "target", "kind", "fields", "entry") if k in msg}})
                         self.render()
                     else:
                         self._request({"op": "autofill.cancel", "request": msg.get("request")}, lambda r: None)
@@ -668,7 +690,7 @@ class App:
                     entries: list[dict[str, Any]] = []
                     if self._autofill_query_handler is not None:
                         try:
-                            entries = list(self._autofill_query_handler({k: msg.get(k) for k in ("request", "target", "fields")}) or [])
+                            entries = list(self._autofill_query_handler({"kind": "login", **{k: msg[k] for k in ("request", "target", "kind", "fields") if k in msg}}) or [])
                         except Exception as e:  # noqa: BLE001 – the query must not end the app
                             print(f"[glacierpane] on_autofill_query: {e}", file=sys.stderr)
                     # Too late (“expired”) is not an error: the host then offers without the entries.

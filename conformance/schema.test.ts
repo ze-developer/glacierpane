@@ -204,6 +204,19 @@ describe("invalid messages", () => {
     expect(on({ op: "autofill.offer", request: "q1" }).ok).toBe(false);
   });
 
+  it("autofill (D-079): kinds, fields and values", () => {
+    const ask = (m: object) => validateMessage("host-to-app", { event: "autofill.request", request: "r1", target: { domain: "shop.example.com" }, ...m });
+    expect(ask({ kind: "address", fields: ["givenName", "street", "postalCode"] })).toMatchObject({ ok: true });
+    expect(ask({ kind: "custom", fields: ["custom:article.no"] })).toMatchObject({ ok: true });
+    expect(ask({ kind: "custom", fields: ["custom:"] }).ok).toBe(false);
+    expect(ask({ kind: "custom", fields: ["article"] }).ok).toBe(false);
+    expect(ask({ kind: "bank", fields: ["username"] }).ok).toBe(false);
+    const fill = (values: unknown) => validateMessage("app-to-host", { op: "autofill.fill", id: 1, request: "r1", values });
+    expect(fill({ cardNumber: "4111111111111111", "custom:article.no": "7" })).toMatchObject({ ok: true });
+    expect(fill({ cardNumber: 4111 }).ok).toBe(false);
+    expect(fill({ pin: "1" }).ok).toBe(false);
+  });
+
   it("TextCompare needs left and right, has no children; TextField can have several lines", () => {
     const comparison = (props: unknown, extra: object = {}) => validateMessage("app-to-host", { op: "window.render", tree: { type: "TextCompare", props, ...extra } });
     expect(comparison({ left: "a\n", right: "b\n", base: "c\n", leftTitle: "Yours", rightTitle: "Dropbox" })).toMatchObject({ ok: true });
