@@ -98,10 +98,11 @@ fn execute(z: &State, op: &str, n: &Value) -> Result<Value, Error> {
         "providers" => Ok(json!({"providers": PROVIDER.iter().map(|a| a.json()).collect::<Vec<_>>()})),
         "login.start" => {
             let name = n.get("provider").and_then(Value::as_str).unwrap_or(PROVIDER[0].id);
-            let details = PROVIDER.iter().find(|a| a.id == name).ok_or_else(|| Error::Otherwise(format!("unknown provider: {name:?}")))?;
+            if !PROVIDER.iter().any(|a| a.id == name) {
+                return Err(Error::Otherwise(format!("unknown provider: {name:?}")));
+            }
+            let key = text(n, "appKey")?;
             z.stop_receive();
-            let key = n.get("appKey").and_then(Value::as_str).map_or_else(|| details.id(), str::to_owned);
-            let key = key.as_str();
             let a = if n.get("redirect").and_then(Value::as_str) == Some("app") {
                 Login::with_return(key)?
             } else if n.get("redirect").and_then(Value::as_bool).unwrap_or(false) {

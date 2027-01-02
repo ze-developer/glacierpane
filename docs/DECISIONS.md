@@ -956,7 +956,7 @@ the browser; programs outside the browser (auto-type).
 
 
 ### D-058 · Choice of cloud storage, login and app ids belong to the library
-**Date:** 2026-12-31 · **Status:** valid; wish of the project owner, supplements D-048
+**Date:** 2026-12-31 · **Status:** valid; wish of the project owner, supplements D-048; the point “Ids” is replaced by D-080
 So far every app had its own login at Dropbox together with the app key. If a provider is added, all apps
 should offer it without a change.
 - **Place: `libraries/cloudstorage`**, not the host: access to the network happens where the app runs (D-048).
@@ -1278,7 +1278,8 @@ thing that cannot be corrected later, so they are fixed first.
   app's own file `browser/fields.js`; which fields these are is decided by the app alone.
 - **Always the same way:** the user chooses in a list. A choice counts only if it is real input and list and fields are
   visible; only visible fields are filled in, and for other data than logins the list names them. Pages have to be
-  encrypted or on the same computer.
+  encrypted or on the same computer. Unencrypted pages in the home network (router, NAS) get nothing either: in a foreign
+  Wi-Fi another device can be behind the same address (confirmed by the project owner).
 - **Android:** the address of a page comes only from known browsers, recognized by package name and signature
   (`Browsers.kt`, from the public list of Google for passkeys). An unknown browser counts as an app.
 - **Responsibility of the apps:** which data goes where is decided by the app; what it has to take care of is in
@@ -1288,3 +1289,13 @@ logins often has to offer cards and addresses too. Choosing keeps an app from ge
 **Rejected:** free names for all fields – no app could rely on them, only `custom` has them; `custom` on Android – there is no
 code of the app in the service.
 **Open:** selection lists (country, month), saving new data.
+
+### D-080 · Every app has its own app key at a cloud provider
+**Date:** 2027-01-02 · **Status:** valid, replaces the point “Ids” in D-058 (decision of the project owner)
+**Decision:** Glacierpane has no app key of its own any more. `CloudAccount` requires `appKeys`/`app_keys` and offers only the
+providers named there; without one it reports an error when the app starts.
+**Why:** with a shared key all apps depend on each other: if the provider blocks it because of one app, or its limit for users
+is reached, all others stop working too. When consenting, the user saw the name of another app, and the apps could reach each
+other's files. A key of its own gives each app its name and its folder.
+**Price:** every developer registers their app at the provider once (free of charge), and a new provider appears in an app only
+when the app names a key for it.

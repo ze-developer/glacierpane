@@ -23,6 +23,9 @@ const app = new App({ id: "com.example.wallet", name: "Wallet", autofill: ["logi
 | `card` | `cardNumber`, `cardHolder`, `cardExpiry` (“MM/YY”), `cardExpiryMonth`, `cardExpiryYear`, `cardCode` |
 | `custom` | `custom:<name>` – fields that the app's browser extension finds itself (only in the browser) |
 
+Pages have to be encrypted (`https`) or on the same computer. Unencrypted pages get nothing, also not in the home network,
+e.g. the page of a router.
+
 `autofill: true` is the same as `["login"]`. Only text fields are filled in, no selection lists.
 
 ## Answering

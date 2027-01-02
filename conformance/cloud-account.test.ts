@@ -23,6 +23,7 @@ const EXPECTED = {
   earlier: [true, true],
   unregistered_stays: false,
   change: 1,
+  without_key: true,
   // Return via the scheme of the app (D-064): a foreign state does not count, rejected, connected, app had ended.
   back: [["waiting", false], [false, true, false], [true, false], [false, true]],
 };
@@ -61,8 +62,8 @@ describe.skipIf(!existsSync(program))("Cloud account", () => {
       capabilities: new Set(capable),
       platform: "browser",
     });
-    const using = async <T>(d: Data, o: CloudAccountOptions, f: (k: CloudAccount) => T | Promise<T>): Promise<T> => {
-      const k = await CloudAccount.open(app(d), o);
+    const using = async <T>(d: Data, o: Partial<CloudAccountOptions>, f: (k: CloudAccount) => T | Promise<T>): Promise<T> => {
+      const k = await CloudAccount.open(app(d), { appKeys: { dropbox: "mock" }, ...o });
       try {
         return await f(k);
       } finally {
@@ -97,6 +98,7 @@ describe.skipIf(!existsSync(program))("Cloud account", () => {
     });
     out.unregistered_stays = await using(fresh, { previous: old }, (k) => k.connected);
     out.change = change;
+    out.without_key = await using(new Map(), { appKeys: {} }, () => false).catch((e: Error) => e.message.includes("app key"));
     capable = ["url.open", "url.opened"];
     const back_url: unknown[] = [];
     const back = async (rest: string) => receiver(`db-key1://2/token?${rest}`);

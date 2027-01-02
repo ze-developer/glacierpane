@@ -30,8 +30,6 @@ export interface Provider {
   id: string;
   /** Display name, e.g. “Dropbox”. */
   name: string;
-  /** Glacierpane's app key at this provider (not secret). */
-  appKey: string;
 }
 
 export interface Entry {
@@ -146,13 +144,13 @@ export class Cloudstorage {
   }
 
   /**
-   * Start a login (without `appKey` with Glacierpane's app key): returns the address the user opens in the browser.
+   * Start a login with the app's own app key at the provider: returns the address the user opens in the browser.
    * `redirect`: the provider then sends the browser back to this program (`loginWait`); works only if the browser
    * runs on this computer. If no port is free: `CloudstorageError` – then without `redirect` and with
    * `loginFinish`.
    */
-  async loginStart(appKey?: string, o: { provider?: string; redirect?: boolean } = {}): Promise<string> {
-    const msg = { op: "login.start", ...(o.provider ? { provider: o.provider } : {}), ...(appKey ? { appKey } : {}), redirect: o.redirect ?? false };
+  async loginStart(appKey: string, o: { provider?: string; redirect?: boolean } = {}): Promise<string> {
+    const msg = { op: "login.start", ...(o.provider ? { provider: o.provider } : {}), appKey, redirect: o.redirect ?? false };
     return ((await this.ask(msg)) as { url: string }).url;
   }
 
@@ -161,8 +159,8 @@ export class Cloudstorage {
    * For this the app must have registered its scheme (`urlSchemes`). The address it is opened with (`onOpenUrl`)
    * goes to `loginFinish`.
    */
-  async loginStartApp(appKey?: string, o: { provider?: string } = {}): Promise<{ url: string; redirectUri: string }> {
-    return (await this.ask({ op: "login.start", ...o, ...(appKey ? { appKey } : {}), redirect: "app" })) as { url: string; redirectUri: string };
+  async loginStartApp(appKey: string, o: { provider?: string } = {}): Promise<{ url: string; redirectUri: string }> {
+    return (await this.ask({ op: "login.start", ...o, appKey, redirect: "app" })) as { url: string; redirectUri: string };
   }
 
   /** After `loginStart(…, { redirect: true })`: waits until the user has agreed in the browser (at most 10 minutes). */

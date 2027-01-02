@@ -76,32 +76,28 @@ class Cloudstorage:
 
     # --- Logging in ----------------------------------------------------------
     def providers(self) -> list[dict[str, str]]:
-        """Providers to choose from (``{"id", "name", "appKey"}``), the first one is the default.
+        """Providers to choose from (``{"id", "name"}``), the first one is the default.
         Works without a network and without a login."""
         return self._ask({"op": "providers"})["providers"]
 
-    def login_start(self, app_key: Optional[str] = None, provider: Optional[str] = None, redirect: bool = False) -> str:
-        """Start a login (without ``app_key`` with Glacierpane's app key): returns the address the user opens in the
+    def login_start(self, app_key: str, provider: Optional[str] = None, redirect: bool = False) -> str:
+        """Start a login with the app's own app key at the provider: returns the address the user opens in the
         browser.
         ``redirect``: the provider then sends the browser back to this program (``login_wait``); works only if the
         browser runs on this computer. If no port is free: ``CloudstorageError`` – then without ``redirect`` and
         with ``login_finish``."""
-        msg: dict[str, Any] = {"op": "login.start", "redirect": redirect}
+        msg: dict[str, Any] = {"op": "login.start", "redirect": redirect, "appKey": app_key}
         if provider:
             msg["provider"] = provider
-        if app_key:
-            msg["appKey"] = app_key
         return self._ask(msg)["url"]
 
-    def login_start_app(self, app_key: Optional[str] = None, provider: Optional[str] = None) -> dict[str, str]:
+    def login_start_app(self, app_key: str, provider: Optional[str] = None) -> dict[str, str]:
         """Login after which the browser opens the app itself: ``{"url", "redirectUri"}`` (D-064). The app must have
         registered the scheme of ``redirectUri`` (``url_schemes``); the address it is opened with
         (``on_open_url``) goes to ``login_finish``."""
-        msg: dict[str, Any] = {"op": "login.start", "redirect": "app"}
+        msg: dict[str, Any] = {"op": "login.start", "redirect": "app", "appKey": app_key}
         if provider:
             msg["provider"] = provider
-        if app_key:
-            msg["appKey"] = app_key
         return self._ask(msg)
 
     def login_wait(self) -> dict[str, Any]:

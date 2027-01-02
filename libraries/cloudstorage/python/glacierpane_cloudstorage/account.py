@@ -1,9 +1,9 @@
 """Cloud account of an app (D-058): choose a provider, log in, remember the access – including the interface.
 
-Every app that has files in a cloud storage uses this instead of a login of its own. The program says which
-providers exist (``providers``): if one is added, all apps offer it::
+Every app that has files in a cloud storage uses this instead of a login of its own. It offers the
+providers for which the app names its own app key (D-080); how to get one: libraries/cloudstorage/PROTOCOL.md::
 
-    cloud = CloudAccount(app, on_change=…)
+    cloud = CloudAccount(app, app_keys={"dropbox": "…"}, on_change=…)
     …
     cloud.card(Button("…"), note="Keep your files in the cloud.")   # settings
     if cloud.connected:
@@ -53,15 +53,18 @@ class CloudAccount:
     """Opening works without a network and before ``app.run()``: asks for the providers and connects a remembered
     access.
 
-    ``app_keys``: own app key per provider if the app should not use Glacierpane's;
+    ``app_keys``: the app's own app key per provider (not secret); only these providers are offered;
     ``previous``: ``{"access", "account"}`` that the app used to remember itself (counts as long as nothing is
     remembered here); ``on_change``: after logging in (in a thread of its own) and logging out."""
 
-    def __init__(self, app: App, *, language: str = "en", app_keys: Optional[dict[str, str]] = None,
+    def __init__(self, app: App, *, language: str = "en", app_keys: dict[str, str],
                  previous: Optional[dict[str, Any]] = None, on_change: Optional[Callable[[], Any]] = None) -> None:
+        if not any((app_keys or {}).values()):
+            raise ValueError('CloudAccount: app_keys is missing. Every app needs its own app key at the provider, '
+                             'e.g. {"dropbox": "…"} (libraries/cloudstorage/PROTOCOL.md).')
         self._app = app
         self._t = _TEXTS[language]
-        self._app_keys = app_keys or {}
+        self._app_keys = {p: k for p, k in (app_keys or {}).items() if k}
         self._on_change = on_change
         self._login: Optional[dict[str, Any]] = None
         self._busy = False
@@ -73,7 +76,7 @@ class CloudAccount:
         self._cs: Optional[Cloudstorage] = None
         try:
             self._cs = Cloudstorage()
-            self.providers = self._cs.providers()
+            self.providers = [p for p in self._cs.providers() if p["id"] in self._app_keys]
         except (OSError, CloudstorageError):
             pass  # no program: there is no cloud storage here
         app.on_open_url(self._back)
@@ -87,8 +90,8 @@ class CloudAccount:
         if previous and previous.get("access") and self.available:
             self._remember()
 
-    def _key(self, provider: Optional[str]) -> Optional[str]:
-        return self._app_keys.get(provider or "") or next((p["appKey"] for p in self.providers if p["id"] == provider), None)
+    def _key(self, provider: Optional[str]) -> str:
+        return self._app_keys.get(provider or "", "")
 
     @property
     def available(self) -> bool:

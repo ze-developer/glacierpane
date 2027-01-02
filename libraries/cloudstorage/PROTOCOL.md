@@ -21,8 +21,8 @@ Reply: `{"re": id, "ok": true, "result": …}` or `{"re": id, "ok": false, "erro
 
 | `op` | Fields | Result |
 |---|---|---|
-| `providers` | – | `{providers: [{id, name, appKey}]}` – providers to choose from, the first one is the default; works without a network and without a login |
-| `login.start` | `provider` (default: the first one), `appKey` (default: Glacierpane's app key at this provider), `redirect` (default `false`; `true` or `"app"`) | `{url, redirectUri}` – address for the user; with `redirect: "app"` the browser then opens the app via the scheme of `redirectUri`, the app gives the address to `login.finish`; with `redirect: true` the provider then sends the browser to this program (error if no port is free: then without `redirect`) |
+| `providers` | – | `{providers: [{id, name}]}` – providers to choose from, the first one is the default; works without a network and without a login |
+| `login.start` | `provider` (default: the first one), `appKey` (required: the app's own app key at this provider), `redirect` (default `false`; `true` or `"app"`) | `{url, redirectUri}` – address for the user; with `redirect: "app"` the browser then opens the app via the scheme of `redirectUri`, the app gives the address to `login.finish`; with `redirect: true` the provider then sends the browser to this program (error if no port is free: then without `redirect`) |
 | `login.wait` | – | only after `login.start` with `redirect`: waits until the browser comes back (at most 10 minutes), then like `login.finish` |
 | `login.cancel` | – | `{}` – ends the login that was started; a waiting `login.wait` ends with an error |
 | `login.finish` | `code`: shown to the user by the provider – or the whole address the browser was sent to (the redirect did not arrive: too late, other computer) | `{access: access, account: {id, name, email} \| null}`; connected afterwards |
@@ -85,8 +85,11 @@ that, the same in both languages – including an interface made of level 0 comp
 `account` stores the access under the name `cloud` in the data of the app (`app.save`). It is valid only for
 the app key (`appKey`) that was used to log in; after a change you have to log in again.
 
+**Own app key (D-080):** every app names its own in `appKeys` (`app_keys`), e.g. `{ dropbox: "…" }`; Glacierpane has none.
+Without one `CloudAccount` reports an error. Only providers with a key are offered. The key is not secret.
+
 **New provider:** implement `Provider`, enter it in `PROVIDER` and `connect` (`src/lib.rs`) and in
-`login.start` (`src/program.rs`). All apps then offer it without changes. If it does not log in via the
+`login.start` (`src/program.rs`). An app offers it as soon as it names its app key there. If it does not log in via the
 browser (e.g. WebDAV with address and password), `account` needs a form for that once – also only here.
 
 ## Access

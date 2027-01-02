@@ -132,32 +132,23 @@ pub trait Provider: Send + Sync {
 
 /// A provider as the account management of Glacierpane offers it to the user (D-058).
 ///
-/// A new provider is only added here (plus `connect` and `login.start` in `program.rs`); every app that uses `account`
-/// then offers it by itself.
+/// A new provider is only added here (plus `connect` and `login.start` in `program.rs`). An app that uses `account` offers
+/// it as soon as it names its own app key there: Glacierpane has none of its own (D-080).
 pub struct ProviderDetails {
     /// Like `provider` in the access.
     pub id: &'static str,
     /// Display name.
     pub name: &'static str,
-    /// Glacierpane's app key at this provider (not secret: login with PKCE).
-    pub app_key: &'static str,
-    /// Environment variable that sets another app key for trying things out.
-    pub app_key_variable: &'static str,
 }
 
 impl ProviderDetails {
-    pub fn id(&self) -> String {
-        std::env::var(self.app_key_variable).ok().filter(|k| !k.is_empty()).unwrap_or_else(|| self.app_key.to_owned())
-    }
-
     pub fn json(&self) -> Value {
-        json!({"id": self.id, "name": self.name, "appKey": self.id()})
+        json!({"id": self.id, "name": self.name})
     }
 }
 
 /// All providers; the first one is the default.
-pub const PROVIDER: &[ProviderDetails] =
-    &[ProviderDetails { id: "dropbox", name: "Dropbox", app_key: "b3qim03nrk32ikk", app_key_variable: "GLACIERPANE_DROPBOX_KEY" }];
+pub const PROVIDER: &[ProviderDetails] = &[ProviderDetails { id: "dropbox", name: "Dropbox" }];
 
 /// Normalize a path: exactly one `/` at the front, none at the end, no double ones; root = `""`.
 pub fn path_norm(p: &str) -> String {

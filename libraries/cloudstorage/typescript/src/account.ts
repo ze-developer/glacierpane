@@ -1,9 +1,9 @@
 // Cloud account of an app (D-058): choose a provider, log in, remember the access – including the interface.
 //
-// Every app that has files in a cloud storage uses this instead of a login of its own. The program says which
-// providers exist (`providers`): if one is added, all apps offer it.
+// Every app that has files in a cloud storage uses this instead of a login of its own. It offers the providers for which
+// the app names its own app key (D-080); how to get one: libraries/cloudstorage/PROTOCOL.md.
 //
-//   const cloud = await CloudAccount.open(app, { onChange: () => … });
+//   const cloud = await CloudAccount.open(app, { appKeys: { dropbox: "…" }, onChange: () => … });
 //   …
 //   cloud.card({ note: "Keep your files in the cloud.", children: [Button({ … })] })  // settings
 //   if (cloud.connected) await cloud.storage.read("/a.txt");
@@ -16,6 +16,7 @@ import { type Access, type Account, Cloudstorage, CloudstorageError, type Provid
 const STORE = "cloud";
 /** The program may take this long to name its providers. */
 const START_MS = 10_000;
+const NO_KEY = 'CloudAccount: appKeys is missing. Every app needs its own app key at the provider, e.g. { dropbox: "…" } (libraries/cloudstorage/PROTOCOL.md).';
 
 const TEXTS = {
   en: {
@@ -43,8 +44,8 @@ export type CloudApp = Pick<App, "load" | "save" | "render" | "openUrl" | "onOpe
 export interface CloudAccountOptions {
   /** Language of the interface (default: English). */
   language?: keyof typeof TEXTS;
-  /** Own app key per provider if the app should not use Glacierpane's. */
-  appKeys?: Record<string, string>;
+  /** The app's own app key per provider (not secret); only these providers are offered. */
+  appKeys: Record<string, string>;
   /** Access that the app used to remember itself; counts as long as nothing is remembered here. */
   previous?: { access?: Access | null; account?: Account | null } | null;
   /** After logging in and logging out. */
@@ -57,7 +58,7 @@ interface Remembered {
 }
 
 export class CloudAccount {
-  /** Providers that exist here; empty: no cloud storage in this environment. */
+  /** Providers that exist here and for which the app has an app key; empty: no cloud storage in this environment. */
   providers: Provider[] = [];
   access: Access | null = null;
   account: Account | null = null;
@@ -75,11 +76,12 @@ export class CloudAccount {
   }
 
   /** Ask for the providers and connect a remembered access. Works without a network and before `app.run()`. */
-  static async open(app: CloudApp, o: CloudAccountOptions = {}): Promise<CloudAccount> {
+  static async open(app: CloudApp, o: CloudAccountOptions): Promise<CloudAccount> {
+    if (!Object.values(o?.appKeys ?? {}).some(Boolean)) throw new Error(NO_KEY);
     const k = new CloudAccount(app, o);
     app.onOpenUrl((url) => k.back(url));
     const time = new Promise<Provider[]>((ok) => setTimeout(() => ok([]), START_MS).unref?.());
-    k.providers = await Promise.race([k.cs.providers(), time]).catch(() => []);
+    k.providers = (await Promise.race([k.cs.providers(), time]).catch((): Provider[] => [])).filter((p) => o.appKeys[p.id]);
     const remembered = (await app.load<Remembered>(STORE)) ?? o.previous;
     const access = remembered?.access;
     // An access is valid only for the app key that was used to log in.
@@ -93,8 +95,8 @@ export class CloudAccount {
     return k;
   }
 
-  private key(provider: string): string | undefined {
-    return this.o.appKeys?.[provider] ?? this.providers.find((p) => p.id === provider)?.appKey;
+  private key(provider: string): string {
+    return this.o.appKeys[provider] ?? "";
   }
 
   /** Is there any cloud storage here at all? */

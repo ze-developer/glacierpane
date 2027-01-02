@@ -54,7 +54,7 @@ function accountWith(access: Access | null = null) {
 it.skipIf(!there)("TypeScript: two devices, offline, conflict", async () => {
   process.env.GLACIERPANE_DROPBOX_BASE = await dropbox();
   const account = accountWith();
-  await account.storage.loginStart();
+  await account.storage.loginStart("mock");
   account.access = (await account.storage.loginFinish(" mock-code ")).access;
   await CloudFile.create(account, "/a.txt", b("a"));
   await expect(CloudFile.create(account, "/a.txt", b("different"))).rejects.toMatchObject({ code: "conflict" });
@@ -109,7 +109,7 @@ class App:
 class Account:
     def __init__(self, access=None): self.access = access; self.storage = Cloudstorage(access)
 def merge(m, a): return None if b"!" in m else b"+".join(dict.fromkeys(a.split(b"+") + m.split(b"+")))
-k = Account(); k.storage.login_start(); k.access = k.storage.login_finish(" mock-code ")["access"]
+k = Account(); k.storage.login_start("mock"); k.access = k.storage.login_finish(" mock-code ")["access"]
 CloudFile.create(k, "/a.txt", b"a")
 try: CloudFile.create(k, "/a.txt", b"different"); assert False
 except CloudstorageError as e: assert e.code == "conflict"
@@ -139,7 +139,7 @@ it.skipIf(!there)("Login with return from the browser; cancelling and switching 
   let connected!: () => void;
   const done = new Promise<void>((ok) => (connected = ok));
   let visit = false;
-  const account = await CloudAccount.open(fakeApp({ browser: (u) => visit && fetch(u) }), { onChange: () => connected() });
+  const account = await CloudAccount.open(fakeApp({ browser: (u) => visit && fetch(u) }), { appKeys: { dropbox: "mock" }, onChange: () => connected() });
   const quiet = () => new Promise((ok) => setTimeout(ok, 200));
   await account.connect();
   await account.cancel();

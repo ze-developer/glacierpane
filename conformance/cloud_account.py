@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from glacierpane_cloudstorage.account import CloudAccount
 
+KEYS = {"dropbox": "mock"}
+
 
 class Mock:
     """What the account needs from the app."""
@@ -51,7 +53,7 @@ def wait(condition):
 
 out = {}
 data, change = {}, []
-k = CloudAccount(Mock(data), on_change=lambda: change.append(1))
+k = CloudAccount(Mock(data), app_keys=KEYS, on_change=lambda: change.append(1))
 out["provider"] = [p["id"] for p in k.providers]
 out["before"] = [k.connected, k.name, texts(k.card(note="What for"))]
 k.connect()
@@ -64,21 +66,26 @@ out["connected"] = [k.connected, k.name, texts(k.card(note="What for"))]
 k.storage.write("/a.txt", b"x")
 k.close()
 old = json.loads(data["cloud"])
-k = CloudAccount(Mock(data))
+k = CloudAccount(Mock(data), app_keys=KEYS)
 out["restart"] = [k.connected, k.storage.read("/a.txt")[0].decode()]
 k.close()
 k = CloudAccount(Mock(data), app_keys={"dropbox": "other"})
 out["other_id"] = k.connected
 k.close()
 fresh = {}
-k = CloudAccount(Mock(fresh), previous=old)
+k = CloudAccount(Mock(fresh), app_keys=KEYS, previous=old)
 out["earlier"] = [k.connected, "cloud" in fresh]
 k.disconnect()
 k.close()
-k = CloudAccount(Mock(fresh), previous=old)
+k = CloudAccount(Mock(fresh), app_keys=KEYS, previous=old)
 out["unregistered_stays"] = k.connected
 k.close()
 out["change"] = len(change)
+try:
+    CloudAccount(Mock({}), app_keys={})
+    out["without_key"] = False
+except ValueError as e:
+    out["without_key"] = "app key" in str(e)
 
 back = []
 a = Mock({}, ["url.open", "url.opened"])
