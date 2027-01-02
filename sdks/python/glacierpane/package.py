@@ -107,6 +107,7 @@ def _bundle(project: Path, format_: Optional[str], output: str) -> None:
                 "components": [{"name": "Python", "version": PYTHON, "license": "PSF-2.0", "source": "https://www.python.org",
                                 "folder": str(bundle / "app" / "python")}, *module.components()],
                 "project": str(project),
+                "require_licenses": details["require_licenses"],
                 "parts": parts,
                 "output": str((project / output).resolve()),
             }
@@ -124,16 +125,20 @@ def _read_project(project: Path) -> dict[str, Any]:
         raise Abort(f"There is no pyproject.toml here ({project}). Run the command in the app's folder.")
     p = tomllib.loads(file.read_text(encoding="utf-8"))
     general = p.get("project", {})
-    start = p.get("tool", {}).get("glacierpane", {}).get("start")
+    own = p.get("tool", {}).get("glacierpane", {})
+    start = own.get("start")
     if not start:
         raise Abort(f'The start file is missing in {file}, e.g.:\n  [tool.glacierpane]\n  start = "app.py"')
     if not (project / start).is_file():
         raise Abort(f"The start file {start} does not exist (it is named in {file}).")
     if not general.get("version"):
         raise Abort(f'The version is missing under [project] in {file}, e.g. version = "1.0.0".')
+    require = own.get("require-licenses", False)
+    if not isinstance(require, bool):
+        raise Abort(f"require-licenses in {file} must be true or false.")
     license = general.get("license")
     return {"start": start, "version": general["version"], "description": general.get("description"),
-            "license": license if isinstance(license, str) else None}
+            "license": license if isinstance(license, str) else None, "require_licenses": require}
 
 
 def _describe(project: Path, start: str, tmp: Path) -> dict[str, Any]:

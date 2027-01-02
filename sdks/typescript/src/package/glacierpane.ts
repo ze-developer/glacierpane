@@ -25,6 +25,8 @@ interface Project {
   start: string;
   description?: string;
   license?: string;
+  /** Do not build if a license is missing. */
+  requireLicenses: boolean;
 }
 
 /** What `new App(…)` stores in describe mode (src/app.ts). */
@@ -83,6 +85,7 @@ async function main(): Promise<void> {
         programs,
         components: [{ name: "Node.js", version: process.versions.node, license: "MIT", source: "https://nodejs.org", folder: await nodeLicense() }, ...components],
         project: project.folder,
+        require_licenses: project.requireLicenses,
         parts: process.env.GLACIERPANE_PARTS,
         output: resolve(project.folder, values.output),
       }));
@@ -98,12 +101,18 @@ function readProject(folder: string): Project {
   if (!existsSync(file)) throw new Abort(`There is no package.json here (${folder}). Run the command in the app's folder.`);
   const p = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
-  const start = text((p.glacierpane as Record<string, unknown> | undefined)?.start);
+  const own = p.glacierpane as Record<string, unknown> | undefined;
+  const start = text(own?.start);
   if (!start) throw new Abort(`The start file is missing in ${file}, e.g.:\n  "glacierpane": { "start": "app.ts" }`);
   if (!existsSync(join(folder, start))) throw new Abort(`The start file ${start} does not exist (it is named in ${file}).`);
   const version = text(p.version);
   if (!version) throw new Abort(`"version" is missing in ${file} (e.g. "1.0.0").`);
-  return { folder, start, version, description: text(p.description), license: text(p.license) };
+  return { folder, start, version, description: text(p.description), license: text(p.license), requireLicenses: yesNo(own?.requireLicenses, file) };
+}
+
+function yesNo(v: unknown, file: string): boolean {
+  if (v === undefined || typeof v === "boolean") return v ?? false;
+  throw new Abort(`"requireLicenses" in ${file} must be true or false.`);
 }
 
 /**

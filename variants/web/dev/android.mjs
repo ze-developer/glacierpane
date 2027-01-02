@@ -207,6 +207,7 @@ start("Licenses", built.stdout.trim().split("\n").at(-1), ["licenses"], {
     root: repo,
     details: { id, name, version: p.version ?? template.version, license: typeof p.license === "string" ? p.license : undefined },
     project: p.name ? project : undefined,
+    require_licenses: p.glacierpane?.requireLicenses ?? false,
     manifests: [[cargo, `${device}-linux-android`], [join(repo, "libraries/wasm/Cargo.toml"), "wasm32-unknown-unknown"]],
     interface: interfacePackages,
     output: join(assets, "licenses.txt"),

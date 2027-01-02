@@ -257,7 +257,7 @@ pub fn write(a: &Job, programs: &[&str]) -> Result<(), String> {
         entries.push(Entry::fixed("mingw-w64 runtime", None, Some("https://www.mingw-w64.org"), &[MINGW]));
     }
     entries.extend(read(&components)?);
-    finish(&a.details, a.project.as_deref(), entries, &a.bundle.join(FILE))
+    finish(&a.details, a.project.as_deref(), a.require_licenses, entries, &a.bundle.join(FILE))
 }
 
 /// What is in every package.
@@ -268,10 +268,18 @@ fn always(rust: &(String, String)) -> Vec<Entry> {
     ]
 }
 
-fn finish(details: &Details, project: Option<&Path>, entries: Vec<Entry>, target: &Path) -> Result<(), String> {
-    for e in entries.iter().filter(|e| e.texts.is_empty()) {
+fn finish(details: &Details, project: Option<&Path>, require: bool, entries: Vec<Entry>, target: &Path) -> Result<(), String> {
+    let missing: Vec<String> = entries
+        .iter()
+        .filter(|e| e.texts.is_empty())
+        .map(|e| format!("no license text found for {} ({})", e.title, e.license.as_deref().unwrap_or("no license named")))
+        .collect();
+    if require && !missing.is_empty() {
+        return Err(format!("The app requires licenses for everything in the package (requireLicenses), but:\n  {}", missing.join("\n  ")));
+    }
+    for m in missing {
         // stderr: android.mjs uses stdout for its result.
-        eprintln!("  Note: no license text found for {} ({}) – please check whether you may pass it on.", e.title, e.license.as_deref().unwrap_or("no license named"));
+        eprintln!("  Note: {m} – please check whether you may pass it on.");
     }
     let own = project.map_or(Ok(vec![]), |p| texts(p, 0))?;
     bundle::write(target, render(details, &own, entries).as_bytes())
@@ -286,6 +294,8 @@ pub struct Android {
     root: PathBuf,
     details: Details,
     project: Option<PathBuf>,
+    #[serde(default)]
+    require_licenses: bool,
     /// Cargo.toml and the Rust target it is built for.
     manifests: Vec<(PathBuf, String)>,
     /// What the build of the interface has written; here the app is in it too.
@@ -315,7 +325,7 @@ pub fn android(a: &Android) -> Result<(), String> {
     entries.extend(JAVA.iter().map(|(name, source)| Entry::fixed(name, Some("Apache-2.0"), Some(source), &[GLACIERPANE])));
     entries.push(Entry::fixed("Jackson", Some("Apache-2.0"), Some("https://github.com/FasterXML/jackson"), &[JACKSON, GLACIERPANE]));
     entries.extend(read(&components.iter().collect::<Vec<_>>())?);
-    finish(&a.details, a.project.as_deref(), entries, &a.output)
+    finish(&a.details, a.project.as_deref(), a.require_licenses, entries, &a.output)
 }
 
 // --------------------------------------------------------------------------------------

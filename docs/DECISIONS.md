@@ -1308,7 +1308,7 @@ knows the rest: from `cargo metadata` for the programs, from the build of the in
 **Why:** almost all of these licenses (MIT, Apache-2.0, BSD …) allow passing the software on only together with their text, and
 the developer of an app cannot know what is in the host. It is not about the license of the app; its developer chooses that.
 **Details:** texts come from the packages themselves. If a package only names its license, the usual text is used; if that does
-not work either, the packager prints a note but still builds. The licenses of the libraries in the Python interpreter are in
+not work either, the packager prints a note but still builds; with `requireLicenses` in the project file it stops. The licenses of the libraries in the Python interpreter are in
 `packager/licenses/python/` and have to be fetched again when it is updated.
 **Android:** the `apk` is built by Tauri, so `dev/android.mjs` lets the packager write only the file (`packager licenses`); it is in
 `assets/`. The Java libraries are a fixed list in `packager/src/licenses.rs`; when one is added, add it there too.

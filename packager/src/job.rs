@@ -23,6 +23,9 @@ pub struct Job {
     /// Folder of the app; its LICENSE comes along.
     #[serde(default)]
     pub project: Option<PathBuf>,
+    /// Do not build if a license is missing (setting of the app, D-081).
+    #[serde(default)]
+    pub require_licenses: bool,
     /// Folder with the finished programs for the target system: host, audio program (D-030) and, on Windows, the
     /// launcher.
     pub parts: PathBuf,
@@ -153,7 +156,7 @@ pub mod tests {
     #[test]
     fn dangerous_input_is_rejected() {
         let check = |a: Details| {
-            Job { components: vec![], project: None,
+            Job { components: vec![], project: None, require_licenses: false,
                 language: "typescript".into(), format: "rpm".into(), details: a, bundle: "/x".into(),
                 start: vec!["app/node".into()], programs: vec![], parts: "/x".into(), output: "/x".into(),
             }

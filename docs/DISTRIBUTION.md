@@ -63,6 +63,7 @@ The app describes itself with a few details:
 | `browserExtension` | ids of the app's own browser extension (D-077), only with `autofill`; the package contains the bridge, the extension itself is installed in the browser | no |
 | `fileTypes` | files the app opens (D-060); in `App(...)`: `fileTypes`/`file_types` with name, extensions, MIME types; `rank: "alternate"`: only under “Open with”, never the default program | no |
 | `autofill` | kinds of data the app fills into other apps, e.g. `["login", "card"]`; `true`: only logins (Android: autofill service in the package, D-052, D-079; [`AUTOFILL.md`](AUTOFILL.md)) | no |
+| `requireLicenses` | `true`: do not build the package if the license of a foreign part is missing (section 4); only in the project file, Python: `require-licenses` | no |
 | `requires` | what is indispensable for the app; if it is missing on a target system, the packager refuses (D-036; name and values are preliminary) | no |
 
 Every detail is **in exactly one place** – the developer chooses:
@@ -196,7 +197,9 @@ internet, D-041).
 **Licenses** (D-081): `licenses.txt` contains the license of the app (`license` in the project file and the file `LICENSE`
 next to it), a list of all foreign software in the package, and its license texts: Glacierpane, the packages compiled into the
 host and the programs, Node or Python, and the packages of the app. The developer does not have to do anything. If a package
-brings no license text, the packager says so; then check whether you may pass it on. `rpm` also knows the file as a license
+brings no license text and names no usual license, the packager says so; then check whether you may pass it on. Whoever
+wants to be safe lets it stop instead: `"glacierpane": { "start": "app.ts", "requireLicenses": true }` in package.json or
+`require-licenses = true` under `[tool.glacierpane]`. `rpm` also knows the file as a license
 file (`rpm -q --licensefiles <id>`). In the `apk` it is `assets/licenses.txt`.
 
 **Package formats:**
