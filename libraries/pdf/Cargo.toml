@@ -1,0 +1,21 @@
+[package]
+name = "glacierpane-pdf"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane PDF: draw pages, read text, find barcodes"
+edition = "2024"
+publish = false
+
+[lib]
+name = "pdf"
+path = "src/lib.rs"
+
+[[bin]]
+name = "glacierpane-pdf"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22.1"
+hayro = "0.10.0"
+rxing = { version = "0.9.4", default-features = false, features = ["aztec", "datamatrix", "decoders", "encoding_rs", "multi_barcode_readers", "oned", "pdf417", "qrcode"] }
+serde_json = "1"

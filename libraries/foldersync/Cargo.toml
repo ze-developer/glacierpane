@@ -1,0 +1,20 @@
+[package]
+name = "glacierpane-foldersync"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane folder sync: sync a folder with a cloud storage, merging with a base (D-048)"
+edition = "2024"
+publish = false
+
+[lib]
+name = "foldersync"
+path = "src/lib.rs"
+
+[[bin]]
+name = "glacierpane-foldersync"
+path = "src/main.rs"
+
+[dependencies]
+cloudstorage = { package = "glacierpane-cloudstorage", path = "../cloudstorage" }
+serde_json = "1"
+sha2 = "0.10.9"

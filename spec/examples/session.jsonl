@@ -1,0 +1,97 @@
+{"dir":"host-to-app","msg":{"event":"hello","protocol":"0.1","host":{"version":"0.1.0","backend":"web","platform":"linux"},"capabilities":["window.render","theme.set","commands"]}}
+{"dir":"app-to-host","msg":{"op":"hello","id":1,"protocol":"0.1","sdk":{"name":"glacierpane-python","version":"0.1.0"},"app":{"id":"eu.glacierpane.hello","name":"Hello Glacierpane"}}}
+{"dir":"host-to-app","msg":{"re":1,"ok":true}}
+{"dir":"app-to-host","msg":{"op":"window.configure","title":"Hello Glacierpane","width":960,"height":640,"structure":"bare","look":"theme"}}
+{"dir":"app-to-host","msg":{"op":"theme.set","mode":"system","accent":"#7c3aed","density":"compact","radius":"rounded","tokens":{"titlebar":"#1e1b2e"}}}
+{"dir":"app-to-host","msg":{"op":"commands.register","commands":[{"id":"counter.increment","label":"Increase","icon":"plus","shortcut":"Mod+K"}]}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","style":{"grow":1},"children":[{"type":"Row","style":{"height":40,"align":"center","background":{"$token":"titlebar"}},"children":[{"type":"DragRegion","style":{"grow":1},"children":[{"type":"Label","props":{"text":"Hello Glacierpane","variant":"heading"}}]},{"type":"WindowControls"}]},{"type":"Tabs","props":{"items":[{"id":"start","label":"Start"},{"id":"form","label":"Form","icon":"pencil"}],"active":"start","onSelect":{"$handler":"h1"}}},{"type":"Button","key":"inc","props":{"label":"Counter: 0","variant":"primary","onClick":{"$handler":"h2"}}},{"type":"TextField","props":{"placeholder":"Name","onChange":{"$handler":"h3"}}}]}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Trend","key":"scope","props":{"title":"Live","yMin":-1,"yMax":1,"paused":false,"series":[{"id":"wave","label":"Wave","live":{"$buffer":"p4242-wave"},"liveLast":2400},{"id":"limit","points":[{"x":0,"y":0.9},{"x":0.05,"y":0.9}]}],"xView":{"width":0.05,"anchor":"end"},"onViewGesture":{"$handler":"h40"}}}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Trend","key":"spectrum","props":{"series":[{"id":"s","live":{"$buffer":"p4242-spectrum"}}],"xView":{"min":2000,"max":4000},"yView":{"min":0,"max":1.2},"onViewGesture":{"$handler":"h41"}}}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"h41","payload":{"kind":"wheel","wheel":-1,"area":"plot","pixel":{"x":420,"y":80},"value":{"x":2840,"y":0.7},"plot":{"width":1000,"height":260},"view":{"x":[2000,4000],"y":[0,1.2]},"data":{"x":[0,24000],"y":[0.05,1.05]},"paused":false}}}
+{"dir":"app-to-host","msg":{"op":"window.show"}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"h2","payload":{}}}
+{"dir":"host-to-app","msg":{"event":"command.invoke","command":"counter.increment","source":"shortcut"}}
+{"dir":"host-to-app","msg":{"event":"theme.changed","mode":"dark"}}
+{"dir":"app-to-host","msg":{"op":"commands.update","command":"counter.increment","enabled":false}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Row","children":[{"type":"Table","props":{"columns":[{"id":"name","label":"Name","editable":true},{"id":"value","label":"Value","kind":"number","editable":true,"decimals":2,"width":140}],"rows":[{"id":"r1","cells":{"name":"Rent","value":950}},{"id":"r2","cells":{"name":"Energy","value":null}}],"onEdit":{"$handler":"g3.1"}},"style":{"grow":1}},{"type":"Chart","props":{"kind":"pie","items":[{"label":"Rent","value":950},{"label":"Energy","value":0,"color":{"$token":"chart-2"}}],"decimals":2},"style":{"grow":1}}]}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"g3.1","payload":{"row":"r1","column":"value","value":1200}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"Trend","props":{"xKind":"date","decimals":1,"series":[{"id":"value","label":"Value","points":[{"x":"2028-07-01","y":106.7},{"x":"2028-07-02","y":null},{"x":"2028-07-03","y":118.1}]}],"selected":{"series":"value","index":0},"onPointHover":{"$handler":"g4.1"},"onPointClick":{"$handler":"g4.2"},"onPointDrag":{"$handler":"g4.3"}}},{"type":"Table","props":{"columns":[{"id":"date","label":"Datum","kind":"date"},{"id":"value","label":"Value","kind":"number","editable":true}],"rows":[{"id":"d01","cells":{"date":"2028-07-01","value":106.7}}],"selected":"d01","onSelect":{"$handler":"g4.4"}}}]}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"g4.3","payload":{"phase":"move","series":"value","index":0,"x":"2028-07-02","y":131.25}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"g4.1","payload":{"series":null,"index":null}}}
+{"dir":"host-to-app","msg":{"event":"error","code":"invalid-message","message":"ButtonProps: must NOT have additional properties","path":"/tree/children/2/props"}}
+{"dir":"host-to-app","msg":{"op":"window.closing","id":1}}
+{"dir":"app-to-host","msg":{"re":1,"ok":true,"result":{"allow":true}}}
+{"dir":"app-to-host","msg":{"op":"quit"}}
+{"dir":"app-to-host","msg":{"op":"data.set","source":"albums","kind":"groups","value":[{"id":"a1","title":"Santana","subtitle":"Santana III (1971)","image":"/home/me/.cache/music/cover/a1.jpg","index":"S","meta":["38:12","85,3 MiB"],"items":[{"id":"t1","number":"1.","title":"Batuka","meta":["3:35","8,2 MiB"]},{"id":"t2","number":"2.","title":"No One to Depend On","meta":["5:31","12,6 MiB"]}]}]}}
+{"dir":"app-to-host","msg":{"op":"data.set","source":"highlighted","kind":"ids","value":["t2"]}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"GroupedList","props":{"groups":{"$data":"albums"},"marked":{"$data":"highlighted"},"expandAll":true,"toggled":["a1"],"selected":{"group":"a1","item":"t1"},"current":"t1","action":{"icon":"plus","label":"Add"},"markedAction":{"icon":"minus","label":"Remove"},"metaWidths":[48,72],"indexBar":true,"onToggle":{"$handler":"h20"},"onAction":{"$handler":"h21"},"onSelect":{"$handler":"h22"},"onActivate":{"$handler":"h23"}},"style":{"grow":1}},{"type":"ProgressBar","props":{"segments":[{"value":0.4,"label":"taken"},{"value":0.2,"label":"fresh","color":{"$token":"accent"}}]}},{"type":"Player","props":{"title":"Batuka","subtitle":"Santana","position":12.5,"duration":215,"playing":true,"onPlay":{"$handler":"h24"},"onPause":{"$handler":"h25"},"onSeek":{"$handler":"h26"}}},{"type":"Dialog","props":{"title":"Sync","width":480,"onClose":{"$handler":"h27"}},"children":[{"type":"Label","props":{"text":"Which lists?"}}]}]}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"h21","payload":{"group":"a1","item":null,"marked":false}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"h26","payload":{"seconds":61.2}}}
+{"dir":"app-to-host","msg":{"op":"dialog.open","id":7,"kind":"folder","title":"Choose a music folder"}}
+{"dir":"host-to-app","msg":{"re":7,"ok":true,"result":{"paths":["/home/me/Music"]}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"GroupedList","props":{"groups":{"$data":"albums"},"dimmed":{"$data":"hidden"},"keys":["Delete","Shift+Delete"],"onKey":{"$handler":"h30"}}}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"h30","payload":{"key":"Delete","group":"a1","item":"t2","marked":false}}}
+{"dir":"app-to-host","msg":{"op":"window.configure","title":"Music Organizer","icon":"/home/me/apps/musicorganizer/icon.png","structure":"bare","look":"theme"}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"GroupedList","props":{"groups":{"$data":"albums"},"itemMenu":[{"id":"play","label":"Play","icon":"play","hint":"Space"},{"separator":true},{"id":"details","label":"Details …","icon":"info"}],"groupMenu":[{"id":"details","label":"Details …","disabled":false}],"onMenu":{"$handler":"h31"}}}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"h31","payload":{"id":"details","group":"a1","item":"t2","marked":false}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"TextField","props":{"value":"/music/Santana - Santana III/01. Batuka.mp3","readOnly":true}}}}
+{"dir":"host-to-app","msg":{"event":"hello","protocol":"0.2","host":{"version":"0.1.0","backend":"web","platform":"linux"},"capabilities":["window.render","dialog.open","audio"]}}
+{"dir":"app-to-host","msg":{"op":"audio.open","id":12,"path":"/home/me/Music/song.flac"}}
+{"dir":"host-to-app","msg":{"re":12,"ok":true,"result":{"sampleRate":44100,"channels":2,"duration":215.4,"output":"sound","buffers":{"wave":"gp-audio-12-wave","spectrum":"gp-audio-12-spectrum","history":"gp-audio-12-history"}}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Trend","props":{"series":[{"id":"wave","live":{"$buffer":"gp-audio-12-wave"}}]}}}}
+{"dir":"app-to-host","msg":{"op":"audio.play","id":13}}
+{"dir":"host-to-app","msg":{"re":13,"ok":true}}
+{"dir":"host-to-app","msg":{"event":"audio.position","seconds":0.1,"duration":215.4,"playing":true}}
+{"dir":"app-to-host","msg":{"op":"audio.seek","id":14,"seconds":60}}
+{"dir":"host-to-app","msg":{"re":14,"ok":true}}
+{"dir":"host-to-app","msg":{"event":"audio.ended"}}
+{"dir":"app-to-host","msg":{"op":"audio.open","id":15,"path":"/home/me/Music/old.wma","analysis":false}}
+{"dir":"host-to-app","msg":{"re":15,"ok":false,"error":{"code":"audio","message":"glacierpane-audio cannot play WMA (Windows Media)"}}}
+{"dir":"host-to-app","msg":{"event":"hello","protocol":"0.2","host":{"version":"0.1.0","backend":"web","platform":"browser"},"capabilities":["window.render","dialog.open","dialog.upload","dialog.places","buffers"]}}
+{"dir":"app-to-host","msg":{"op":"dialog.open","id":21,"kind":"file","multiple":true,"filters":[{"name":"Music","extensions":["mp3","flac"]}],"places":[{"name":"Music","path":"/srv/glacierpane/music"},{"name":"Projects","path":"/srv/glacierpane/projects"}]}}
+{"dir":"host-to-app","msg":{"re":21,"ok":true,"result":{"paths":["/tmp/glacierpane-web-4711/uploaded/song.mp3"]}}}
+{"dir":"app-to-host","msg":{"op":"audio.open","id":31,"blob":"d4711-3","analysis":false}}
+{"dir":"host-to-app","msg":{"re":31,"ok":true,"result":{"sampleRate":22050,"channels":1,"duration":10,"output":"sound","buffers":null}}}
+{"dir":"host-to-app","msg":{"event":"hello","protocol":"0.2","host":{"version":"0.1.0","backend":"web","platform":"android"},"capabilities":["window.render","dialog.open","buffers","files","audio","blobs"]}}
+{"dir":"app-to-host","msg":{"op":"dialog.open","id":41,"kind":"file","filters":[{"name":"Audio","extensions":["mp3","wav"]}]}}
+{"dir":"host-to-app","msg":{"re":41,"ok":true,"result":{"paths":["/storage/emulated/0/Download/Song.mp3"]}}}
+{"dir":"app-to-host","msg":{"op":"audio.open","id":42,"path":"/storage/emulated/0/Download/Song.mp3","title":"Morning","subtitle":"The Breeze"}}
+{"dir":"host-to-app","msg":{"op":"window.back","id":2}}
+{"dir":"app-to-host","msg":{"re":2,"ok":true,"result":{"handled":false}}}
+{"dir":"app-to-host","msg":{"op":"dialog.open","id":43,"kind":"save","fileName":"values.csv","filters":[{"name":"Table","extensions":["csv"]}]}}
+{"dir":"host-to-app","msg":{"re":43,"ok":true,"result":{"paths":["/storage/emulated/0/Documents/values.csv"]}}}
+{"dir":"host-to-app","msg":{"event":"handler","handler":"g7.3","payload":{"kind":"pinch","phase":"move","area":"plot","pixel":{"x":200,"y":90},"value":{"x":5,"y":0.1},"plot":{"width":400,"height":180},"view":{"x":[0,10],"y":[-1,1]},"data":{"x":[0,10],"y":[-1,1]},"paused":false,"fingers":[{"x":100,"y":90},{"x":300,"y":90}],"start":{"pixel":{"x":200,"y":90},"value":{"x":5,"y":0},"view":{"x":[0,10],"y":[-1,1]},"fingers":[{"x":150,"y":90},{"x":250,"y":90}]}}}}
+{"dir":"app-to-host","msg":{"op":"url.open","id":50,"url":"https://www.dropbox.com/oauth2/authorize?client_id=appkey&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A41234%2Fdropbox&state=abc"}}
+{"dir":"host-to-app","msg":{"re":50,"ok":true,"result":{}}}
+{"dir":"host-to-app","msg":{"re":51,"ok":false,"error":{"code":"blocked","message":"The browser prevented opening it (pop-up blocker)."}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"TextField","props":{"value":"Milk\nBread\n","multiline":true,"onChange":{"$handler":"e1"}},"style":{"grow":1}},{"type":"TextCompare","props":{"left":"Milk\nWholegrain\n","right":"Milk\nBread\nEggs\n","base":"Milk\nBread\n","leftTitle":"Your version","rightTitle":"In Dropbox"},"style":{"grow":1}}]}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Row","children":[{"type":"TextField","props":{"label":"Password","value":"x7#Lq0","secret":true,"revealed":false,"autoFocus":true,"onChange":{"$handler":"p1"}},"style":{"grow":1}},{"type":"Button","props":{"icon":"eye","tooltip":"Show","onClick":{"$handler":"p2"}}}]}}}
+{"dir":"app-to-host","msg":{"op":"secret.check","id":40}}
+{"dir":"host-to-app","msg":{"re":40,"ok":true,"result":{"available":true}}}
+{"dir":"app-to-host","msg":{"op":"secret.store","id":41,"name":"master-3f9a","value":"secret","prompt":{"title":"Unlock with fingerprint","subtitle":"Passwords.kdbx","cancel":"Use password"}}}
+{"dir":"host-to-app","msg":{"re":41,"ok":true,"result":{}}}
+{"dir":"app-to-host","msg":{"op":"secret.load","id":42,"name":"master-3f9a","prompt":{"title":"Unlock with fingerprint"}}}
+{"dir":"host-to-app","msg":{"re":42,"ok":false,"error":{"code":"cancelled","message":"Cancelled"}}}
+{"dir":"app-to-host","msg":{"op":"clipboard.write","id":71,"text":"secret123","sensitive":true,"clearAfter":12}}
+{"dir":"host-to-app","msg":{"event":"autofill.request","request":"7c1e","target":{"app":"de.bank.app","appName":"My Bank"},"fields":["username","password"]}}
+{"dir":"app-to-host","msg":{"op":"autofill.fill","id":43,"request":"7c1e","username":"anna","password":"x7#Lq0"}}
+{"dir":"host-to-app","msg":{"event":"autofill.query","request":"9a2f","target":{"domain":"www.faz.net"},"fields":["username","password"]}}
+{"dir":"app-to-host","msg":{"op":"autofill.offer","id":44,"request":"9a2f","entries":[{"id":"3f0c6a","title":"FAZ","subtitle":"anna@example.org"}]}}
+{"dir":"host-to-app","msg":{"event":"autofill.request","request":"b81d","target":{"domain":"www.faz.net"},"fields":["username","password"],"entry":"3f0c6a"}}
+{"dir":"app-to-host","msg":{"op":"autofill.fill","id":45,"request":"b81d","username":"anna@example.org","password":"x7#Lq0"}}
+{"dir":"host-to-app","msg":{"event":"autofill.request","request":"c3d0","target":{"domain":"shop.example.com"},"kind":"card","fields":["cardNumber","cardExpiry","cardCode"]}}
+{"dir":"app-to-host","msg":{"op":"autofill.fill","id":145,"request":"c3d0","values":{"cardNumber":"4111111111111111","cardExpiry":"12/29","cardCode":"123"}}}
+{"dir":"host-to-app","msg":{"event":"autofill.query","request":"c3d1","target":{"domain":"stock.example.com"},"kind":"custom","fields":["custom:article"]}}
+{"dir":"host-to-app","msg":{"re":43,"ok":true,"result":{}}}
+{"dir":"app-to-host","msg":{"op":"tray.set","id":46,"visible":true,"tooltip":"KeeOtter","menu":[{"id":"open","label":"Open KeeOtter"},{"id":"lock","label":"Lock"},{"separator":true},{"id":"stop","label":"Quit"}]}}
+{"dir":"host-to-app","msg":{"event":"tray.select","id":"lock"}}
+{"dir":"app-to-host","msg":{"op":"window.hide"}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"Image","props":{"blob":"d12-1","alt":"Logo"},"style":{"height":40}},{"type":"Barcode","props":{"format":"aztec","value":"TICKET-4711","encoding":"latin1","text":"4711","bright":true}}]}}}
+{"dir":"host-to-app","msg":{"event":"files.open","paths":["/home/anna/Downloads/concert.pkpass"]}}
+{"dir":"host-to-app","msg":{"event":"url.opened","url":"db-abc123://2/token?code=xyz&state=s1"}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"Card","props":{"onClick":{"$handler":"h1"}},"children":[]},{"type":"ZoomView","props":{"zoom":1.5,"min":0.3,"max":4,"onZoom":{"$handler":"h2"},"onClick":{"$handler":"h3"}},"style":{"grow":1},"children":[{"type":"Barcode","props":{"format":"qr","value":"TICKET-4711"}}]}]}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","props":{"onSwipe":{"$handler":"h1"}},"children":[{"type":"Label","props":{"text":"1 / 3"}}]}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"TitleBar","props":{"title":"Notes","subtitle":"shopping.txt","icon":"notebook"},"children":[{"type":"Button","props":{"icon":"settings","variant":"ghost","onClick":{"$handler":"h1"}}}]},{"type":"Panel","props":{"title":"Listen","info":"3 Listen"},"style":{"grow":1},"children":[{"type":"PanelActions","children":[{"type":"Button","props":{"icon":"plus","variant":"ghost","onClick":{"$handler":"h2"}}}]},{"type":"Label","props":{"text":"Content"}}]},{"type":"TextField","props":{"label":"Password","secret":true,"revealable":true}}]}}}
+{"dir":"app-to-host","msg":{"op":"dialog.confirm","id":61,"title":"Delete the playlist?","text":"The music files stay where they are.","confirmLabel":"Delete","cancelLabel":"Cancel","danger":true}}
+{"dir":"host-to-app","msg":{"re":61,"ok":true,"result":{"confirmed":true}}}
+{"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"SettingsPage","props":{"title":"Settings","onBack":{"$handler":"h1"}},"children":[{"type":"SettingsSection","props":{"title":"file","text":"Where the data is stored.","icon":"file"},"children":[{"type":"FileField","props":{"label":"file","value":"/home/a/b.txt","placeholder":"None chosen","buttonLabel":"Choose …","kind":"file","title":"Choose a file","filters":[{"name":"Text","extensions":["txt"]}],"clearable":true,"onChange":{"$handler":"h2"}}}]},{"type":"Status","props":{"busy":"Opening …","value":0.4,"error":"Not found","onDismiss":{"$handler":"h3"}}}]}}}

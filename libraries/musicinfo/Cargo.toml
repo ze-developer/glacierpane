@@ -1,0 +1,19 @@
+[package]
+name = "glacierpane-musicinfo"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane music info: details of music files (tags, duration, cover) – local and from the internet"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "glacierpane-musicinfo"
+path = "src/main.rs"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+lofty = "0.26.0"
+# float_roundtrip: modification times (f64) must survive the cache unchanged, otherwise a file sometimes counts as
+# changed for no reason.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+ureq = { version = "3.6.0", features = ["json"] }

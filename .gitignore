@@ -1,0 +1,29 @@
+# Rust
+target/
+
+# Tauri (generated schemas)
+variants/web/src-tauri/gen/
+
+# Built packager and its log
+packager/bin/
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# General
+*.log
+.env
+.env.*
+.DS_Store
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Local files (screenshots etc.)
+tmp/

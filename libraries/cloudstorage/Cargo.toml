@@ -1,0 +1,27 @@
+[package]
+name = "glacierpane-cloudstorage"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane cloud storage: read files in a cloud storage and write them conditionally (today Dropbox)"
+edition = "2024"
+publish = false
+
+[lib]
+name = "cloudstorage"
+path = "src/lib.rs"
+
+[[bin]]
+name = "glacierpane-cloudstorage"
+path = "src/main.rs"
+
+# Mock Dropbox for tests and for trying things out without an account (only 127.0.0.1).
+[[bin]]
+name = "glacierpane-dropbox-mock"
+path = "src/bin/dropbox-mock.rs"
+
+[dependencies]
+base64 = "0.22.1"
+getrandom = "0.3.4"
+serde_json = "1"
+sha2 = "0.10.9"
+ureq = { version = "3.6.0", features = ["json"] }

@@ -1,0 +1,27 @@
+{
+  "name": "glacierpane-cloudstorage",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Glacierpane cloud storage for TypeScript/Node: a thin wrapper around the program glacierpane-cloudstorage.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./account": "./src/account.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "glacierpane": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "7.0.2"
+  },
+  "glacierpane": {
+    "programs": [
+      "glacierpane-cloudstorage"
+    ]
+  }
+}

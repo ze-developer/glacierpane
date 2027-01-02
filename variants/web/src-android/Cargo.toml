@@ -1,0 +1,39 @@
+[package]
+name = "glacierpane-android"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane on Android: shell around the page in which host and app run (web-standalone)"
+edition = "2024"
+publish = false
+
+[lib]
+name = "glacierpane_android"
+crate-type = ["cdylib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+# dev/android.mjs fills in the paths. Writers and readers of buffers are one process here: in memory.
+glacierpane-buffer = { path = "__REPO__/libraries/buffer", features = ["in-memory"] }
+glacierpane-audio = { path = "__REPO__/libraries/audio", features = ["sound"] }
+# Programs of libraries run here as threads (programs.rs).
+glacierpane-cloudstorage = { path = "__REPO__/libraries/cloudstorage" }
+glacierpane-pdf = { path = "__REPO__/libraries/pdf" }
+
+# Also in debug builds: libraries optimized and without debug data. Otherwise drawing PDFs and searching for codes
+# would be many times slower on a phone, and the apk much larger.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

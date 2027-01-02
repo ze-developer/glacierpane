@@ -1,0 +1,28 @@
+[package]
+name = "glacierpane-audio"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Glacierpane audio: library and program – decode audio files, play them and provide them as buffers (wave, spectrum, history)"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "glacierpane-audio"
+path = "src/main.rs"
+
+[features]
+# Sound output via the system (Linux: ALSA/PipeWire, needs alsa-lib-devel for building).
+# Without it: the playback runs muted in real time, buffers are written just the same.
+sound = ["dep:cpal"]
+
+[dependencies]
+glacierpane-buffer = { path = "../buffer" }
+# "all": everything symphonia can do (MP1/2/3, AAC, ALAC, FLAC, Vorbis, PCM; MP4, MKV, Ogg, WAV, AIFF, CAF).
+# Not included because symphonia does not have it: WMA, Opus.
+symphonia = { version = "0.6", features = ["all"] }
+rustfft = "6"
+serde_json = "1"
+cpal = { version = "0.18", optional = true }

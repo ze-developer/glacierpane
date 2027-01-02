@@ -1,0 +1,12 @@
+packages:
+  - codegen
+  - codegen/typescript
+  - conformance
+  - variants/*
+  - sdks/typescript
+  - libraries/*/typescript
+  - examples/*
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - lucide-react@1.87.0

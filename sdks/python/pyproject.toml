@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glacierpane"
+version = "0.1.0"
+license = { text = "Apache-2.0" }
+description = "Write modern, office-like desktop apps in Python – the SDK of Glacierpane"
+readme = "README.md"
+keywords = ["desktop", "gui", "ui", "framework", "tauri"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: User Interfaces",
+]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/ze-developer/glacierpane"
+Issues = "https://github.com/ze-developer/glacierpane/issues"
+Changelog = "https://github.com/ze-developer/glacierpane/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = ["glacierpane"]

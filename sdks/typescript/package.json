@@ -1,0 +1,28 @@
+{
+  "name": "glacierpane",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Glacierpane SDK for TypeScript/JavaScript (Node; in the browser for apps that run entirely in the browser).",
+  "repository": { "type": "git", "url": "git+https://github.com/ze-developer/glacierpane.git", "directory": "sdks/typescript" },
+  "bugs": "https://github.com/ze-developer/glacierpane/issues",
+  "keywords": ["desktop", "gui", "ui", "framework", "tauri"],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "glacierpane": "./src/package/glacierpane.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@glacierpane/protocol": "workspace:*",
+    "esbuild": "0.28.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "7.0.2"
+  }
+}

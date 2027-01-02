@@ -1,0 +1,19 @@
+{
+ "description": "Undo/redo (UndoStack, D-027): the same steps must produce the same calls and the same state in every SDK. Steps: \"run X\" (action X without its own redo), \"runr X\" (with its own redo), \"fail X\" (do throws), \"undo\", \"redo\".",
+ "cases": [
+  {"name": "empty", "steps": ["undo", "redo"],
+   "expected": {"log": [], "canUndo": false, "canRedo": false, "undoName": null, "redoName": null}},
+  {"name": "two actions, one back", "steps": ["run a", "run b", "undo"],
+   "expected": {"log": ["do a", "do b", "undo b"], "canUndo": true, "canRedo": true, "undoName": "a", "redoName": "b"}},
+  {"name": "redo without an own redo calls do", "steps": ["run a", "undo", "redo"],
+   "expected": {"log": ["do a", "undo a", "do a"], "canUndo": true, "canRedo": false, "undoName": "a", "redoName": null}},
+  {"name": "own redo", "steps": ["runr a", "undo", "redo"],
+   "expected": {"log": ["do a", "undo a", "redo a"], "canUndo": true, "canRedo": false, "undoName": "a", "redoName": null}},
+  {"name": "a new action discards those taken back", "steps": ["run a", "run b", "undo", "run c", "redo", "undo", "undo", "undo"],
+   "expected": {"log": ["do a", "do b", "undo b", "do c", "undo c", "undo a"], "canUndo": false, "canRedo": true, "undoName": null, "redoName": "a"}},
+  {"name": "do throws: the stack stays", "steps": ["run a", "undo", "fail x", "redo"],
+   "expected": {"log": ["do a", "undo a", "do x", "do a"], "canUndo": true, "canRedo": false, "undoName": "a", "redoName": null}},
+  {"name": "Limit: the oldest is dropped", "limit": 2, "steps": ["run a", "run b", "run c", "undo", "undo", "undo"],
+   "expected": {"log": ["do a", "do b", "do c", "undo c", "undo b"], "canUndo": false, "canRedo": true, "undoName": null, "redoName": "b"}}
+ ]
+}

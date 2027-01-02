@@ -1,0 +1,1630 @@
+{
+ "description": "Default view (TrendView, D-021): the same gestures must produce the same view in every SDK. Options in camelCase (Python: snake_case). Gestures as from the host (TrendProps.onViewGesture).",
+ "cases": [
+  {
+   "name": "Spectrum: wheel over the plot area zooms x around the mouse",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": false,
+     "plot": "x"
+    },
+    "xBounds": {
+     "min": [
+      0,
+      24000
+     ],
+     "max": [
+      0,
+      24000
+     ]
+    },
+    "xView": [
+     0,
+     24000
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": -1,
+     "area": "plot",
+     "value": {
+      "x": 6000,
+      "y": 0.5
+     },
+     "view": {
+      "x": [
+       0,
+       24000
+      ],
+      "y": [
+       0,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 1000,
+     "max": 21000
+    }
+   }
+  },
+  {
+   "name": "Spectrum: zooming out ends at the limits",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": {
+     "min": [
+      0,
+      24000
+     ],
+     "max": [
+      0,
+      24000
+     ]
+    },
+    "xView": [
+     0,
+     24000
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": 2,
+     "area": "plot",
+     "value": {
+      "x": 12000,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       0,
+       24000
+      ],
+      "y": [
+       0,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 0,
+     "max": 24000
+    }
+   }
+  },
+  {
+   "name": "Moving: dragging to the right shows more of the left",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": {
+     "min": [
+      0,
+      24000
+     ],
+     "max": [
+      0,
+      24000
+     ]
+    },
+    "xView": [
+     2000,
+     4000
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 600,
+      "y": 100
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 100
+      },
+      "view": {
+       "x": [
+        2000,
+        4000
+       ],
+       "y": [
+        0,
+        1
+       ]
+      }
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 1800,
+     "max": 3800
+    }
+   }
+  },
+  {
+   "name": "Moving stops at the limit, the width stays",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": {
+     "min": [
+      0,
+      24000
+     ],
+     "max": [
+      0,
+      24000
+     ]
+    },
+    "xView": [
+     100,
+     2100
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 1000,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        100,
+        2100
+       ],
+       "y": [
+        0,
+        1
+       ]
+      }
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 0,
+     "max": 2000
+    }
+   }
+  },
+  {
+   "name": "y always starts at 0: wheel over the y labels zooms only the top",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": true,
+     "plot": "x"
+    },
+    "yBounds": {
+     "min": [
+      0,
+      0
+     ]
+    }
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": -1,
+     "area": "y-axis",
+     "value": {
+      "x": 0,
+      "y": 0.5
+     },
+     "view": {
+      "x": [
+       0,
+       10
+      ],
+      "y": [
+       0,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "yView": {
+     "min": 0,
+     "max": 0.9166666666666667
+    }
+   }
+  },
+  {
+   "name": "Over the plot area only x, although y can be zoomed",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": true,
+     "plot": "x"
+    }
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": 1,
+     "area": "plot",
+     "value": {
+      "x": 5,
+      "y": 0.5
+     },
+     "view": {
+      "x": [
+       0,
+       10
+      ],
+      "y": [
+       0,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": -1,
+     "max": 11
+    }
+   }
+  },
+  {
+   "name": "An axis that cannot be zoomed stays put",
+   "options": {
+    "zoom": {
+     "x": false,
+     "y": true,
+     "plot": "xy"
+    },
+    "xView": [
+     0,
+     10
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": -1,
+     "area": "x-axis",
+     "value": {
+      "x": 5,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       0,
+       10
+      ],
+      "y": [
+       0,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 0,
+     "max": 10
+    }
+   }
+  },
+  {
+   "name": "Running: the wheel changes only the width, the end stays on the right",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 0.05
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": 1,
+     "area": "plot",
+     "value": {
+      "x": 0.97,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       0.95,
+       1
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     },
+     "data": {
+      "x": [
+       0,
+       1
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "width": 0.06,
+     "anchor": "end"
+    }
+   }
+  },
+  {
+   "name": "Running: not wider than the existing data",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 0.05
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": 50,
+     "area": "plot",
+     "value": {
+      "x": 0.97,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       0.95,
+       1
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     },
+     "data": {
+      "x": [
+       0,
+       1
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "width": 1,
+     "anchor": "end"
+    }
+   }
+  },
+  {
+   "name": "Paused: moving shows details, continuing runs at the end again",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 0.05
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "paused": true,
+     "pixel": {
+      "x": 700,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        0.95,
+        1
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       1
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "halted": true,
+   "expected": {
+    "xView": {
+     "min": 0.94,
+     "max": 0.99
+    }
+   },
+   "runningAfter": {
+    "xView": {
+     "width": 0.05,
+     "anchor": "end"
+    }
+   }
+  },
+  {
+   "name": "Double click resets",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xView": [
+     0,
+     24000
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "wheel",
+     "wheel": -3,
+     "area": "plot",
+     "value": {
+      "x": 100,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       0,
+       24000
+      ],
+      "y": [
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "kind": "reset",
+     "area": "plot"
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 0,
+     "max": 24000
+    }
+   }
+  },
+  {
+   "name": "Running freely: moving to the left holds the view",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 10,
+    "xFollowFree": true
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 700,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 88,
+     "max": 98
+    }
+   }
+  },
+  {
+   "name": "Running freely: back to the end follows the end again",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 10,
+    "xFollowFree": true
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 700,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    },
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 0,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        88,
+        98
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "width": 10,
+     "anchor": "end"
+    }
+   }
+  },
+  {
+   "name": "Running freely: wheel over the middle zooms around the mouse and holds",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 10,
+    "xFollowFree": true
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 700,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    },
+    {
+     "kind": "wheel",
+     "wheel": -1,
+     "area": "plot",
+     "value": {
+      "x": 93,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       88,
+       98
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 88.83333333333333,
+     "max": 97.16666666666667
+    }
+   }
+  },
+  {
+   "name": "Running freely: zooming out to the end follows again",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 10,
+    "xFollowFree": true
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 700,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    },
+    {
+     "kind": "wheel",
+     "wheel": 5,
+     "area": "plot",
+     "value": {
+      "x": 93,
+      "y": 0
+     },
+     "view": {
+      "x": [
+       88,
+       98
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "width": 19.4416,
+     "anchor": "end"
+    }
+   }
+  },
+  {
+   "name": "Running freely: double click follows the end again with the initial width",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": "data",
+    "xFollow": 10,
+    "xFollowFree": true
+   },
+   "gestures": [
+    {
+     "kind": "drag",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 700,
+      "y": 0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "start": {
+      "pixel": {
+       "x": 500,
+       "y": 0
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        -1,
+        1
+       ]
+      }
+     },
+     "data": {
+      "x": [
+       0,
+       100
+      ],
+      "y": [
+       -1,
+       1
+      ]
+     }
+    },
+    {
+     "kind": "reset",
+     "area": "plot"
+    }
+   ],
+   "expected": {
+    "xView": {
+     "width": 10,
+     "anchor": "end"
+    }
+   }
+  },
+  {
+   "name": "Two fingers apart horizontally: only x, although y is allowed too",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": true,
+     "plot": "x"
+    }
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 500.0,
+      "y": 50.0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       0,
+       1000
+      ],
+      "y": [
+       0,
+       100
+      ]
+     },
+     "fingers": [
+      {
+       "x": 300,
+       "y": 154
+      },
+      {
+       "x": 700,
+       "y": 146
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 500.0,
+       "y": 50.0
+      },
+      "view": {
+       "x": [
+        0,
+        1000
+       ],
+       "y": [
+        0,
+        100
+       ]
+      },
+      "fingers": [
+       {
+        "x": 400,
+        "y": 150
+       },
+       {
+        "x": 600,
+        "y": 150
+       }
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 236.954521633818,
+     "max": 763.045478366182
+    }
+   }
+  },
+  {
+   "name": "Two fingers apart vertically: only y, even if the wheel moves x there",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": true,
+     "plot": "x"
+    }
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 500.0,
+      "y": 50.0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       0,
+       1000
+      ],
+      "y": [
+       0,
+       100
+      ]
+     },
+     "fingers": [
+      {
+       "x": 500,
+       "y": 50
+      },
+      {
+       "x": 500,
+       "y": 250
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 500.0,
+       "y": 50.0
+      },
+      "view": {
+       "x": [
+        0,
+        1000
+       ],
+       "y": [
+        0,
+        100
+       ]
+      },
+      "fingers": [
+       {
+        "x": 500,
+        "y": 100
+       },
+       {
+        "x": 500,
+        "y": 200
+       }
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "yView": {
+     "min": 21.416052163003247,
+     "max": 78.58394783699676
+    }
+   }
+  },
+  {
+   "name": "Two fingers diagonally: x and y according to their share",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": true,
+     "plot": "x"
+    }
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 500.0,
+      "y": 50.0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       0,
+       1000
+      ],
+      "y": [
+       0,
+       100
+      ]
+     },
+     "fingers": [
+      {
+       "x": 300,
+       "y": 50
+      },
+      {
+       "x": 700,
+       "y": 250
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 500.0,
+       "y": 50.0
+      },
+      "view": {
+       "x": [
+        0,
+        1000
+       ],
+       "y": [
+        0,
+        100
+       ]
+      },
+      "fingers": [
+       {
+        "x": 400,
+        "y": 100
+       },
+       {
+        "x": 600,
+        "y": 200
+       }
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 236.954521633818,
+     "max": 763.045478366182
+    },
+    "yView": {
+     "min": 21.416052163003247,
+     "max": 78.58394783699676
+    }
+   }
+  },
+  {
+   "name": "Two fingers diagonally, only x allowed: only the x component",
+   "options": {
+    "zoom": {
+     "x": true,
+     "y": false,
+     "plot": "x"
+    }
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 500.0,
+      "y": 50.0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       0,
+       1000
+      ],
+      "y": [
+       0,
+       100
+      ]
+     },
+     "fingers": [
+      {
+       "x": 300,
+       "y": 50
+      },
+      {
+       "x": 700,
+       "y": 250
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 500.0,
+       "y": 50.0
+      },
+      "view": {
+       "x": [
+        0,
+        1000
+       ],
+       "y": [
+        0,
+        100
+       ]
+      },
+      "fingers": [
+       {
+        "x": 400,
+        "y": 100
+       },
+       {
+        "x": 600,
+        "y": 200
+       }
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 236.954521633818,
+     "max": 763.045478366182
+    }
+   }
+  },
+  {
+   "name": "Two fingers diagonally, only y allowed: only the y component",
+   "options": {
+    "zoom": {
+     "x": false,
+     "y": true,
+     "plot": "y"
+    }
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 500.0,
+      "y": 50.0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       0,
+       1000
+      ],
+      "y": [
+       0,
+       100
+      ]
+     },
+     "fingers": [
+      {
+       "x": 300,
+       "y": 50
+      },
+      {
+       "x": 700,
+       "y": 250
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 500.0,
+       "y": 50.0
+      },
+      "view": {
+       "x": [
+        0,
+        1000
+       ],
+       "y": [
+        0,
+        100
+       ]
+      },
+      "fingers": [
+       {
+        "x": 400,
+        "y": 100
+       },
+       {
+        "x": 600,
+        "y": 200
+       }
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "yView": {
+     "min": 21.416052163003247,
+     "max": 78.58394783699676
+    }
+   }
+  },
+  {
+   "name": "Two fingers: pinching together ends at the limits",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xBounds": {
+     "min": [
+      0,
+      1000
+     ],
+     "max": [
+      0,
+      1000
+     ]
+    },
+    "xView": [
+     200,
+     700
+    ]
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 450.0,
+      "y": 50.0
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       200,
+       700
+      ],
+      "y": [
+       0,
+       100
+      ]
+     },
+     "fingers": [
+      {
+       "x": 450,
+       "y": 150
+      },
+      {
+       "x": 550,
+       "y": 150
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 450.0,
+       "y": 50.0
+      },
+      "view": {
+       "x": [
+        200,
+        700
+       ],
+       "y": [
+        0,
+        100
+       ]
+      },
+      "fingers": [
+       {
+        "x": 200,
+        "y": 150
+       },
+       {
+        "x": 800,
+        "y": 150
+       }
+      ]
+     }
+    }
+   ],
+   "expected": {
+    "xView": {
+     "min": 0,
+     "max": 1000
+    }
+   }
+  },
+  {
+   "name": "Two fingers: the view follows the end, only the width changes",
+   "options": {
+    "zoom": {
+     "x": true,
+     "plot": "x"
+    },
+    "xFollow": 10
+   },
+   "gestures": [
+    {
+     "kind": "pinch",
+     "phase": "start",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 95.0,
+      "y": 0.5
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       90,
+       100
+      ],
+      "y": [
+       0,
+       1
+      ]
+     },
+     "fingers": [
+      {
+       "x": 400,
+       "y": 150
+      },
+      {
+       "x": 600,
+       "y": 150
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 95.0,
+       "y": 0.5
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        0,
+        1
+       ]
+      },
+      "fingers": [
+       {
+        "x": 400,
+        "y": 150
+       },
+       {
+        "x": 600,
+        "y": 150
+       }
+      ]
+     },
+     "paused": false
+    },
+    {
+     "kind": "pinch",
+     "phase": "move",
+     "area": "plot",
+     "pixel": {
+      "x": 500.0,
+      "y": 150.0
+     },
+     "value": {
+      "x": 95.0,
+      "y": 0.5
+     },
+     "plot": {
+      "width": 1000,
+      "height": 300
+     },
+     "view": {
+      "x": [
+       90,
+       100
+      ],
+      "y": [
+       0,
+       1
+      ]
+     },
+     "fingers": [
+      {
+       "x": 300,
+       "y": 150
+      },
+      {
+       "x": 700,
+       "y": 150
+      }
+     ],
+     "start": {
+      "pixel": {
+       "x": 500.0,
+       "y": 150.0
+      },
+      "value": {
+       "x": 95.0,
+       "y": 0.5
+      },
+      "view": {
+       "x": [
+        90,
+        100
+       ],
+       "y": [
+        0,
+        1
+       ]
+      },
+      "fingers": [
+       {
+        "x": 400,
+        "y": 150
+       },
+       {
+        "x": 600,
+        "y": 150
+       }
+      ]
+     },
+     "paused": false
+    }
+   ],
+   "expected": {
+    "xView": {
+     "width": 5.26090956732364,
+     "anchor": "end"
+    }
+   }
+  }
+ ]
+}

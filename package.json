@@ -1,0 +1,14 @@
+{
+  "name": "glacierpane-workspace",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "pnpm --filter @glacierpane/codegen gen",
+    "build": "pnpm gen && pnpm --filter @glacierpane/web build",
+    "dev": "pnpm gen && pnpm --filter @glacierpane/web dev",
+    "typecheck": "pnpm gen && pnpm -r typecheck",
+    "test": "pnpm gen && pnpm -r test",
+    "check:layout": "scripts/check-layout.sh"
+  }
+}
