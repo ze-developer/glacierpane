@@ -33,7 +33,10 @@ from glacierpane import (
 )
 from glacierpane_cloudstorage import CloudstorageError
 from glacierpane_cloudstorage.account import CloudAccount
-from glacierpane_foldersync import Foldersync, FoldersyncError
+from glacierpane_foldersync import (
+    DatabaseDamaged, Foldersync, FoldersyncError, LocalFolderMissing, ManyFilesMissing, RemoteFolderMissing, StateDamaged,
+    WrongAccount,
+)
 
 app = App(
     id="eu.glacierpane.examples.notes",
@@ -132,11 +135,12 @@ state = {
     "removed": remembered.get("removed", "/Notes"),
     "merge": remembered.get("merge", True),
     "files": [], "report": None, "hints": [],
+    "problem": None,  # of the last sync: the user decides (card_problem)
     # Folder view and open files
     "active": "dropbox", "list": [], "list_loading": False, "new_name": "",
     "tabs": [],  # per file: path, text, base (opened/saved version), revision, conflict, saving
 }
-fs = None  # Folder sync, as soon as logged in and a folder is chosen
+fs = None  # Folder sync, as soon as it is needed
 
 
 def account_changed():
@@ -148,7 +152,7 @@ def account_changed():
     if fs is not None:
         fs.quit()
         fs = None
-    state.update(files=[], report=None, items=[], tabs=[], active="dropbox")
+    state.update(files=[], report=None, problem=None, items=[], tabs=[], active="dropbox")
 
 
 # Account in the cloud: provider, login and access (formerly remembered in the settings of this app).
@@ -162,16 +166,27 @@ def remember():
 
 
 def foldersync():
-    """Folder sync for the current settings (new if they have changed)."""
+    """Folder sync; what it has to remember is in the data folder of the app."""
     global fs
-    key = (state["local"], state["removed"], repr(cloud.access))
-    if fs is None or fs.key != key:
-        if fs is not None:
-            fs.quit()
-        fs = Foldersync(state["local"], cloud.access, remote=state["removed"], merge=merge_rows,
-                      on_progress=progress)
-        fs.key = key
+    if fs is None:
+        fs = Foldersync(Path(app.folder("data")) / "foldersync", merge=merge_rows, on_progress=progress)
     return fs
+
+
+def remote():
+    """Id of the remote folder for the current settings. If they have changed, it starts over: then both sides only get
+    what they are missing, and nothing is deleted."""
+    sync = foldersync()
+    folder, path = Path(os.path.abspath(state["local"])), "/".join(p for p in state["removed"].split("/") if p not in ("", "."))
+    locals_, remotes = sync.locals(), sync.remotes()
+    for id_, r in remotes.items():
+        if (locals_.get(r["local"]), r["path"].strip("/"), r["provider"]) == (folder, path, cloud.access["provider"]):
+            return id_
+    for id_ in remotes:
+        sync.remove_remote(id_)
+    for id_ in locals_:
+        sync.remove_local(id_)
+    return sync.add_remote("Notes", sync.add_local(folder), cloud.access, path)
 
 
 def progress(path, what):
@@ -182,20 +197,48 @@ def progress(path, what):
 def read_status():
     if cloud.connected and state["local"]:
         try:
-            state["files"] = foldersync().status()
+            state["files"] = foldersync().status(remote())
         except FoldersyncError as e:
             work.fail(e)
 
 
 # --- Handler ----------------------------------------------------------------------
 
-def synchronize():
+def synchronize(before=None, **options):
+    """``before``: what the user has decided about the last problem; ``options``: for ``Foldersync.sync``."""
     def job():
-        state["hints"] = []
-        state["report"] = foldersync().sync()
+        state.update(hints=[], problem=None, report=None)
+        try:
+            if before:
+                before()
+            state["report"] = foldersync().sync(remote(), cloud.access, **options)
+        except FoldersyncError as e:
+            if not decisions(e):
+                raise
+            state["problem"] = e
+            return
         read_status()
     remember()
     work.start("Syncing …", job)
+
+
+def decisions(e):
+    """What the user can do about a problem of the sync: label → action. Nothing was changed yet."""
+    start_over = lambda: synchronize(lambda: foldersync().reset_remote(remote()))
+    if isinstance(e, ManyFilesMissing):
+        return {"Delete them on the other side too": lambda: synchronize(confirm_deletions=e.paths),
+                "Bring them back": lambda: synchronize(many_missing="restore")}
+    if isinstance(e, LocalFolderMissing):
+        return {"Try again": synchronize, "Download everything again": start_over}
+    if isinstance(e, RemoteFolderMissing):
+        return {"Try again": synchronize, "Upload everything again": start_over}
+    if isinstance(e, WrongAccount):
+        return {"Sync with this account": start_over}
+    if isinstance(e, StateDamaged) and e.details.get("remote"):
+        return {"Start over": start_over}
+    if isinstance(e, DatabaseDamaged):
+        return {"Start a new log": lambda: synchronize(lambda: foldersync().reset_database())}
+    return {}
 
 
 def folder_chosen(path):
@@ -373,7 +416,7 @@ def card_folder():
         Checkbox("Merge text files line by line (otherwise a conflict copy)", checked=state["merge"],
                  on_change=lambda v: (state.update(merge=v), remember())),
         Row(Button("Sync now", icon="refresh-cw", variant="primary",
-                   disabled=not cloud.connected or bool(work.busy) or not state["local"], on_click=synchronize),
+                   disabled=not cloud.connected or bool(work.busy) or not state["local"], on_click=lambda: synchronize()),
             Button("Show state", icon="list", disabled=not cloud.connected, on_click=read_status), gap=8, align="center"),
     )
 
@@ -389,6 +432,19 @@ def card_files():
         Table([{"id": "file", "label": "File"}, {"id": "status", "label": "State", "width": 160},
                {"id": "size", "label": "Bytes", "kind": "number", "width": 100}], rows_, min_height=160)
         if rows_ else Label("No files yet – put text files into the folder and sync.", variant="muted"),
+    )
+
+
+def card_problem():
+    e = state["problem"]
+    if e is None:
+        return None
+    paths = e.paths if isinstance(e, ManyFilesMissing) else []
+    return Card(
+        Label("Your decision is needed", variant="heading"),
+        Label(f"{e} Nothing was changed."),
+        *([Label(", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else ""), variant="muted")] if paths else []),
+        Row(*(Button(label, disabled=bool(work.busy), on_click=lambda do=do: do()) for label, do in decisions(e).items()), gap=8),
     )
 
 
@@ -499,7 +555,7 @@ def conflict_view(t):
 
 
 def sync():
-    cards = [card_folder(), card_report(), card_files()]
+    cards = [card_folder(), card_problem(), card_report(), card_files()]
     return Column(*[k for k in cards if k is not None], grow=1, padding=16, gap=16, overflow="scroll")
 
 

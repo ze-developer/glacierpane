@@ -1,6 +1,6 @@
 [package]
 name = "glacierpane-foldersync"
-version = "0.1.0"
+version = "0.2.0"
 license = "Apache-2.0"
 description = "Glacierpane folder sync: sync a folder with a cloud storage, merging with a base (D-048)"
 edition = "2024"
@@ -16,5 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 cloudstorage = { package = "glacierpane-cloudstorage", path = "../cloudstorage" }
+getrandom = "0.3.4"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde_json = "1"
 sha2 = "0.10.9"
