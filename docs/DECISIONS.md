@@ -1310,4 +1310,6 @@ the developer of an app cannot know what is in the host. It is not about the lic
 **Details:** texts come from the packages themselves. If a package only names its license, the usual text is used; if that does
 not work either, the packager prints a note but still builds. The licenses of the libraries in the Python interpreter are in
 `packager/licenses/python/` and have to be fetched again when it is updated.
-**Open:** the `apk` (so far only for trying out), a page “Open source licenses” inside the app.
+**Android:** the `apk` is built by Tauri, so `dev/android.mjs` lets the packager write only the file (`packager licenses`); it is in
+`assets/`. The Java libraries are a fixed list in `packager/src/licenses.rs`; when one is added, add it there too.
+**Open:** a page “Open source licenses” inside the app – on the phone the file is otherwise hard to find.

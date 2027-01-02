@@ -49,7 +49,7 @@ else
 fi
 target="$HERE/bin/$system-$arch/packager_$version$extension"
 
-if (( ! FRESH )) && [[ -f "$target" ]] && [[ -z "$(find "$HERE/src" "$HERE/Cargo.toml" "$HERE/Cargo.lock" \
+if (( ! FRESH )) && [[ -f "$target" ]] && [[ -z "$(find "$HERE/src" "$HERE/licenses" "$HERE/Cargo.toml" "$HERE/Cargo.lock" \
     "$REPO_ROOT/rust-toolchain.toml" -newer "$target" -print -quit)" ]]; then
   echo "$target"
   exit 0

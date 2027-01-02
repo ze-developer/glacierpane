@@ -7,6 +7,7 @@
 //!
 //!   packager check --language typescript [--format rpm]
 //!   packager build < order.json
+//!   packager licenses < order.json          only licenses.txt, for the apk (variants/web/dev/android.mjs)
 
 #[cfg(target_os = "linux")]
 mod dependencies;
@@ -79,14 +80,20 @@ fn execute(args: &[String]) -> Result<(), String> {
             }
         }
         Some("build") => build(),
+        Some("licenses") => licenses::android(&order()?),
         _ => Err(HELP.into()),
     }
 }
 
-fn build() -> Result<(), String> {
+/// JSON from stdin.
+fn order<T: serde::de::DeserializeOwned>() -> Result<T, String> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
-    let job: job::Job = serde_json::from_str(&text).map_err(|e| format!("Job: {e}"))?;
+    serde_json::from_str(&text).map_err(|e| format!("Job: {e}"))
+}
+
+fn build() -> Result<(), String> {
+    let job: job::Job = order()?;
     job.check()?;
     check::all(&job.language, [job.format.as_str()].into_iter())?;
     bundle::complete(&job)?;

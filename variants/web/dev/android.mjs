@@ -32,9 +32,9 @@ function end(text) {
 }
 
 /** Start a program; output to stderr, stop on an error. */
-function start(title, program, args, { cwd, env = {} }) {
+function start(title, program, args, { cwd, env = {}, input }) {
   console.error(`· ${title}`);
-  const r = spawnSync(program, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", 2, 2] });
+  const r = spawnSync(program, args, { cwd, env: { ...process.env, ...env }, input, stdio: [input === undefined ? "ignore" : "pipe", 2, 2] });
   if (r.error) end(`${title}: ${r.error.message}`);
   if (r.status !== 0) end(`${title} failed.`);
 }
@@ -63,12 +63,14 @@ if (!/^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(id)) end(`The id “${id}” does not 
 
 const folder = join(target, "android", id);
 const tauriDir = join(folder, "src-tauri");
+const interfacePackages = join(folder, "interface-packages.json");
 mkdirSync(folder, { recursive: true });
 
 start("Building the interface and the app", join(hostDir, "node_modules/.bin/vite"), ["build", "--logLevel", "error", "--outDir", join(folder, "dist"), "--emptyOutDir"], {
   cwd: hostDir,
   env: {
     VITE_GP_MODE: "android",
+    GLACIERPANE_LICENSES: interfacePackages,
     GLACIERPANE_STANDALONE_APP: app,
     GLACIERPANE_STANDALONE_ARGS: JSON.stringify(args),
     GLACIERPANE_STANDALONE_WASM: join(target, "wasm32-unknown-unknown/release/glacierpane_libraries_wasm.wasm"),
@@ -191,6 +193,25 @@ if (urlSchemes.length) {
   if (mxml === before) end("MainActivity not found in the manifest (schemes).");
 }
 writeFileSync(manifest, mxml);
+// licenses.txt (D-081) as a file in the apk (assets/): what is in it is known by the packager.
+const assets = join(tauriDir, "gen/android/app/src/main/assets");
+mkdirSync(assets, { recursive: true });
+let project = dirname(app);
+while (!existsSync(join(project, "package.json")) && project !== dirname(project)) project = dirname(project);
+const p = existsSync(join(project, "package.json")) ? JSON.parse(readFileSync(join(project, "package.json"), "utf8")) : {};
+const built = spawnSync(join(repo, "packager/build.sh"), { encoding: "utf8", stdio: ["ignore", "pipe", 2] });
+if (built.status !== 0) end("The packager could not be built (licenses).");
+start("Licenses", built.stdout.trim().split("\n").at(-1), ["licenses"], {
+  cwd: repo,
+  input: JSON.stringify({
+    root: repo,
+    details: { id, name, version: p.version ?? template.version, license: typeof p.license === "string" ? p.license : undefined },
+    project: p.name ? project : undefined,
+    manifests: [[cargo, `${device}-linux-android`], [join(repo, "libraries/wasm/Cargo.toml"), "wasm32-unknown-unknown"]],
+    interface: interfacePackages,
+    output: join(assets, "licenses.txt"),
+  }),
+});
 const apk = join(tauriDir, "gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk");
 // Otherwise Gradle packs into the old file, which then never gets smaller again.
 rmSync(apk, { force: true });

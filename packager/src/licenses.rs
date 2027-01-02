@@ -6,7 +6,7 @@
 
 use crate::bundle;
 use crate::check;
-use crate::job::Job;
+use crate::job::{Details, Job};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -22,6 +22,7 @@ const GLACIERPANE: &str = include_str!("../../LICENSE");
 const GLACIERPANE_NOTICE: &str = include_str!("../../NOTICE");
 const WEBVIEW2: &str = include_str!("../licenses/webview2.txt");
 const MINGW: &str = include_str!("../licenses/mingw-w64.txt");
+const JACKSON: &str = include_str!("../licenses/jackson.txt");
 /// For packages that name their license but do not bring its text along.
 const STANDARD: [(&str, &str); 4] = [
     ("MIT", include_str!("../licenses/MIT.txt")),
@@ -98,26 +99,36 @@ pub fn collect(root: &Path, cargo: &str, target: Option<&str>, manifests: &[(Str
     };
     let mut programs: BTreeMap<String, Vec<Component>> = BTreeMap::new();
     for (manifest, sound) in manifests {
-        let mut c = Command::new(cargo);
-        c.args(["metadata", "--format-version", "1", "--locked", "--filter-platform", &target, "--manifest-path", manifest]).current_dir(root);
-        if *sound {
-            c.args(["--features", "sound"]);
-        }
-        let out = c.output().map_err(|e| format!("cargo metadata: {e}"))?;
-        if !out.status.success() {
-            return Err(format!("Licenses of {manifest}:\n{}", String::from_utf8_lossy(&out.stderr)));
-        }
-        let meta: Metadata = serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
-        let (names, components) = meta.compiled_in()?;
+        let options: &[&str] = if *sound { &["--locked", "--features", "sound"] } else { &["--locked"] };
+        let (names, components) = metadata(root, cargo, &target, Path::new(manifest), options)?.compiled_in()?;
         for name in names {
             programs.insert(name, components.clone());
         }
     }
-    let text = std::fs::read(interface).map_err(|e| format!("{}: {e}", interface.display()))?;
-    let npm: Vec<Component> = serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", interface.display()))?;
+    let npm = packages(interface)?;
     programs.get_mut("glacierpane-host").ok_or("Licenses: glacierpane-host is missing")?.extend(npm);
     let all = Parts { rust: rust(root)?, programs };
     bundle::write(&parts.join(PARTS), &serde_json::to_vec_pretty(&all).expect("JSON"))
+}
+
+/// The list the build of the interface has written.
+fn packages(interface: &Path) -> Result<Vec<Component>, String> {
+    let text = std::fs::read(interface).map_err(|e| format!("{}: {e}", interface.display()))?;
+    serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", interface.display()))
+}
+
+fn metadata(root: &Path, cargo: &str, target: &str, manifest: &Path, options: &[&str]) -> Result<Metadata, String> {
+    let out = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--filter-platform", target, "--manifest-path"])
+        .arg(manifest)
+        .args(options)
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("Licenses of {}:\n{}", manifest.display(), String::from_utf8_lossy(&out.stderr)));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))
 }
 
 /// Ask rustc. In the repository: which version counts is in its rust-toolchain.toml; elsewhere there may be none.
@@ -235,10 +246,7 @@ pub fn write(a: &Job, programs: &[&str]) -> Result<(), String> {
     for p in programs {
         components.extend(known.programs.get(*p).ok_or_else(|| format!("{}: {p} is missing", file.display()))?);
     }
-    let mut entries = vec![
-        Entry::fixed("Glacierpane", Some("Apache-2.0"), Some("https://glacierpane.eu"), &[GLACIERPANE_NOTICE, GLACIERPANE]),
-        Entry::fixed(&format!("Rust standard library {}", known.rust.0), Some("MIT OR Apache-2.0"), Some("https://github.com/rust-lang/rust"), &[&known.rust.1]),
-    ];
+    let mut entries = always(&known.rust);
     if a.language == "python" {
         entries.extend(PYTHON.iter().map(|(name, text)| Entry::fixed(&format!("{name} (in Python)"), None, None, &[text])));
     }
@@ -249,15 +257,68 @@ pub fn write(a: &Job, programs: &[&str]) -> Result<(), String> {
         entries.push(Entry::fixed("mingw-w64 runtime", None, Some("https://www.mingw-w64.org"), &[MINGW]));
     }
     entries.extend(read(&components)?);
-    for e in entries.iter().filter(|e| e.texts.is_empty()) {
-        println!("  Note: no license text found for {} ({}) – please check whether you may pass it on.", e.title, e.license.as_deref().unwrap_or("no license named"));
-    }
-    let own = match &a.project {
-        Some(p) => texts(p, 0)?,
-        None => vec![],
-    };
-    bundle::write(&a.bundle.join(FILE), render(a, &own, entries).as_bytes())
+    finish(&a.details, a.project.as_deref(), entries, &a.bundle.join(FILE))
 }
+
+/// What is in every package.
+fn always(rust: &(String, String)) -> Vec<Entry> {
+    vec![
+        Entry::fixed("Glacierpane", Some("Apache-2.0"), Some("https://glacierpane.eu"), &[GLACIERPANE_NOTICE, GLACIERPANE]),
+        Entry::fixed(&format!("Rust standard library {}", rust.0), Some("MIT OR Apache-2.0"), Some("https://github.com/rust-lang/rust"), &[&rust.1]),
+    ]
+}
+
+fn finish(details: &Details, project: Option<&Path>, entries: Vec<Entry>, target: &Path) -> Result<(), String> {
+    for e in entries.iter().filter(|e| e.texts.is_empty()) {
+        // stderr: android.mjs uses stdout for its result.
+        eprintln!("  Note: no license text found for {} ({}) – please check whether you may pass it on.", e.title, e.license.as_deref().unwrap_or("no license named"));
+    }
+    let own = project.map_or(Ok(vec![]), |p| texts(p, 0))?;
+    bundle::write(target, render(details, &own, entries).as_bytes())
+}
+
+// --- Android --------------------------------------------------------------------------
+
+/// Order from variants/web/dev/android.mjs (`packager licenses`): there the packager does not build the package.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Android {
+    root: PathBuf,
+    details: Details,
+    project: Option<PathBuf>,
+    /// Cargo.toml and the Rust target it is built for.
+    manifests: Vec<(PathBuf, String)>,
+    /// What the build of the interface has written; here the app is in it too.
+    interface: PathBuf,
+    /// The finished file.
+    output: PathBuf,
+}
+
+/// Java libraries in every apk: dependencies of Tauri's Android part and ours (biometric, autofill), with everything
+/// they bring along. All are under Apache-2.0 according to their details at Google and Maven Central.
+const JAVA: [(&str, &str); 6] = [
+    ("AndroidX", "https://github.com/androidx/androidx"),
+    ("Material Components for Android", "https://github.com/material-components/material-components-android"),
+    ("Kotlin standard library", "https://github.com/JetBrains/kotlin"),
+    ("kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines"),
+    ("JetBrains Java annotations", "https://github.com/JetBrains/java-annotations"),
+    ("Guava ListenableFuture", "https://github.com/google/guava"),
+];
+
+pub fn android(a: &Android) -> Result<(), String> {
+    let cargo = crate::tools::program("cargo");
+    let mut components = packages(&a.interface)?;
+    for (manifest, target) in &a.manifests {
+        components.extend(metadata(&a.root, &cargo, target, manifest, &[])?.compiled_in()?.1);
+    }
+    let mut entries = always(&rust(&a.root)?);
+    entries.extend(JAVA.iter().map(|(name, source)| Entry::fixed(name, Some("Apache-2.0"), Some(source), &[GLACIERPANE])));
+    entries.push(Entry::fixed("Jackson", Some("Apache-2.0"), Some("https://github.com/FasterXML/jackson"), &[JACKSON, GLACIERPANE]));
+    entries.extend(read(&components.iter().collect::<Vec<_>>())?);
+    finish(&a.details, a.project.as_deref(), entries, &a.output)
+}
+
+// --------------------------------------------------------------------------------------
 
 fn read(components: &[&Component]) -> Result<Vec<Entry>, String> {
     let mut seen = BTreeSet::new();
@@ -354,8 +415,7 @@ fn standard(k: &Component) -> Vec<String> {
         .collect()
 }
 
-fn render(a: &Job, own: &[String], mut entries: Vec<Entry>) -> String {
-    let d = &a.details;
+fn render(d: &Details, own: &[String], mut entries: Vec<Entry>) -> String {
     let line = "=".repeat(80);
     let mut out = format!("{} {}\n", d.name, d.version);
     if let Some(l) = &d.license {
@@ -413,8 +473,7 @@ mod tests {
         assert!(entries[2].texts.len() == 2 && entries[2].texts[0].contains("Copyright (c) Jo <jo@x>"));
         assert!(entries[3].texts.is_empty());
 
-        let job = Job { language: "typescript".into(), format: "rpm".into(), details: details("App", "de.x.app", "1"), bundle: dev.clone(), start: vec![], programs: vec![], components: vec![], project: None, parts: dev.clone(), output: dev };
-        let text = render(&job, &["own text".into()], entries);
+        let text = render(&details("App", "de.x.app", "1"), &["own text".into()], entries);
         assert!(text.contains("own text") && text.contains("- a 1.0 – MIT\n") && text.contains("\na 1.0, b 1.0\n"), "{text}");
         assert_eq!(text.matches("MIT text").count(), 1);
     }

@@ -197,7 +197,7 @@ internet, D-041).
 next to it), a list of all foreign software in the package, and its license texts: Glacierpane, the packages compiled into the
 host and the programs, Node or Python, and the packages of the app. The developer does not have to do anything. If a package
 brings no license text, the packager says so; then check whether you may pass it on. `rpm` also knows the file as a license
-file (`rpm -q --licensefiles <id>`).
+file (`rpm -q --licensefiles <id>`). In the `apk` it is `assets/licenses.txt`.
 
 **Package formats:**
 
@@ -248,5 +248,5 @@ remains.
 - Automatic updates of the app.
 - Whether distributions get a common host as a system package that several apps share.
 - Where the finished host binaries are published (PyPI, npm, crates.io, own downloads).
-- Android: build and sign the `apk` (D-033, D-035); it has no `licenses.txt` yet – necessary before one is passed on.
+- Android: build and sign the `apk` for passing on (D-033, D-035).
 - macOS and iOS (later targets, D-033).
