@@ -28,7 +28,7 @@ async function setup() {
   return { rt, sent, app, win, show };
 }
 
-describe("Titelleiste", () => {
+describe("Title bar", () => {
   it("shows title, subtitle, children and window buttons; dragging only on empty space", async () => {
     const { show, win } = await setup();
     show({ type: "TitleBar", props: { title: "Notes", subtitle: "shopping.txt", icon: "key-round" }, children: [{ type: "Button", props: { label: "Los" } }] });
@@ -236,4 +236,49 @@ describe("Swiping (D-072)", () => {
     swipe(screen.getByText("Card"), -90);
     expect(sent.filter((m) => m.handler).map((m) => m.handler)).toEqual(["w"]);
   });
+});
+
+describe("Table", () => {
+  const columns = [{ id: "v", label: "Value", editable: true }];
+  const table = (...ids: string[]): Node =>
+    ({ type: "Table", props: { columns, rows: ids.map((id) => ({ id, cells: { v: `value ${id}` } })), onEdit: { $handler: "edit" } } }) as unknown as Node;
+
+  it("an edit stays in its row when rows are inserted meanwhile", async () => {
+    const { show, sent } = await setup();
+    show(table("a", "b"));
+    fireEvent.click(screen.getByText("value b"));
+    fireEvent.change(screen.getByDisplayValue("value b"), { target: { value: "new" } });
+    show(table("x", "a", "b"));
+    fireEvent.keyDown(screen.getByDisplayValue("new"), { key: "Enter" });
+    const edits = sent.filter((m) => JSON.stringify(m).includes('"column":"v"'));
+    expect(edits).toHaveLength(1);
+    expect(JSON.stringify(edits[0])).toContain('"row":"b"');
+  });
+
+  it("an edit ends when its row disappears", async () => {
+    const { show, sent } = await setup();
+    show(table("a", "b"));
+    fireEvent.click(screen.getByText("value b"));
+    fireEvent.change(screen.getByDisplayValue("value b"), { target: { value: "new" } });
+    show(table("a", "c"));
+    expect(screen.queryByDisplayValue("new")).toBeNull();
+    expect(sent.some((m) => JSON.stringify(m).includes('"column":"v"'))).toBe(false);
+  });
+});
+
+it("a component that breaks does not take the window with it", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { show, sent } = await setup();
+  const { registry } = await import("../src/components.tsx");
+  const before = registry.Spacer;
+  registry.Spacer = () => {
+    throw new Error("broken on purpose");
+  };
+  show({ type: "Spacer" });
+  expect(screen.getByRole("alert").textContent).toContain("broken on purpose");
+  expect(sent.some((m) => m.event === "error" && String(m.message).includes("broken on purpose"))).toBe(true);
+  registry.Spacer = before;
+  show({ type: "Label", props: { text: "fine again" } });
+  expect(screen.getByText("fine again")).toBeTruthy();
+  quiet.mockRestore();
 });

@@ -24,7 +24,7 @@ pub struct TestSignal {
 }
 
 impl TestSignal {
-    pub fn fresh() -> Result<Self, Error> {
+    pub fn new() -> Result<Self, Error> {
         Ok(TestSignal {
             wave: RingWriter::create(Form { kind: Kind::Ring, rows: 48_000, dimensions: 2 })?,
             spectrum: CompleteWriter::create(Form { kind: Kind::Complete, rows: 512, dimensions: 2 })?,

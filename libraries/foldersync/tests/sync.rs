@@ -21,12 +21,12 @@ fn folder(name: &str) -> PathBuf {
 
 fn cloud(a: &Mock, folder: &str) -> Box<dyn Peer> {
     let d = Dropbox::from_access(&a.access()).unwrap().redirect(&a.address);
-    Box::new(CloudFolder::fresh(Arc::new(d), folder))
+    Box::new(CloudFolder::new(Arc::new(d), folder))
 }
 
 fn device(a: &Mock, name: &str) -> (PathBuf, FolderSync) {
     let o = folder(name);
-    let g = FolderSync::fresh(&o, cloud(a, "/Notes"), None, None).unwrap();
+    let g = FolderSync::new(&o, cloud(a, "/Notes"), None, None).unwrap();
     (o, g)
 }
 
@@ -93,11 +93,11 @@ fn two_devices_different_files() {
         assert_eq!(read(o, "Fresh.txt").as_deref(), Some("fresh\n"));
     }
 
-    // Nothing changed: only one request (the list), nothing read or written.
+    // Nothing changed: only the list and the account are requested, nothing read or written.
     let before = a.storage.lock().unwrap().requests;
     let b = sync(&g1);
     assert_eq!(b.unchanged, 3);
-    assert_eq!(a.storage.lock().unwrap().requests - before, 2, "list in two pages (mock: 3 per page)");
+    assert_eq!(a.storage.lock().unwrap().requests - before, 3, "list in two pages (mock: 3 per page) and the account");
     let st: Vec<_> = g1.status().unwrap().into_iter().map(|s| (s.path, s.state)).collect();
     assert!(st.iter().all(|(_, z)| *z == "synced"), "{st:?}");
 }
@@ -249,13 +249,13 @@ fn race_while_uploading() {
         mock: a.clone(),
         once: Mutex::new(None),
     };
-    let g2 = FolderSync::fresh(&o2, Box::new(w), None, None).unwrap();
+    let g2 = FolderSync::new(&o2, Box::new(w), None, None).unwrap();
     sync(&g2);
     write(&o2, "List.txt", "a\ntwo\n");
     // Between list and upload a third device writes.
     // (Access via a new remote, so that the racing object is inside the sync.)
     let w2 = Race { inside: cloud(&a, "/Notes"), mock: a.clone(), once: Mutex::new(Some(("/Notes/List.txt".into(), "a\nthree\n".into()))) };
-    let g2 = FolderSync::fresh(&o2, Box::new(w2), None, None).unwrap();
+    let g2 = FolderSync::new(&o2, Box::new(w2), None, None).unwrap();
     let b = g2.synchronize(Some(&rows_merge), &|_, _| {}).unwrap();
     assert!(b.error.is_empty(), "{b:?}");
     assert_eq!(b.merged, ["List.txt"], "{b:?}");
@@ -271,8 +271,8 @@ fn offline_aborts_and_catches_up() {
     sync(&g1);
     write(&o1, "a.txt", "2\n");
     // Another device with an invalid access: login required, nothing broken.
-    let wrong = Dropbox::fresh("mock", "unknown").redirect(&a.address);
-    let g = FolderSync::fresh(&o1, Box::new(CloudFolder::fresh(Arc::new(wrong), "/Notes")), None, None).unwrap();
+    let wrong = Dropbox::new("mock", "unknown").redirect(&a.address);
+    let g = FolderSync::new(&o1, Box::new(CloudFolder::new(Arc::new(wrong), "/Notes")), None, None).unwrap();
     assert!(matches!(g.synchronize(None, &|_, _| {}), Err(Error::Login(_))));
     let st = g1.status().unwrap();
     assert_eq!(st[0].state, "changed");
@@ -285,8 +285,71 @@ fn only_certain_files() {
     let o = folder("only");
     write(&o, "Passwords.kdbx", "secret");
     write(&o, "other.txt", "not");
-    let g = FolderSync::fresh(&o, cloud(&a, "/"), None, Some(vec!["Passwords.kdbx".into()])).unwrap();
+    let g = FolderSync::new(&o, cloud(&a, "/"), None, Some(vec!["Passwords.kdbx".into()])).unwrap();
     assert_eq!(sync(&g).uploaded, ["Passwords.kdbx"]);
     assert!(a.content("/other.txt").is_none());
-    assert!(FolderSync::fresh(&o, cloud(&a, "/"), None, Some(vec!["../x".into()])).is_err());
+    assert!(FolderSync::new(&o, cloud(&a, "/"), None, Some(vec!["../x".into()])).is_err());
+}
+
+/// Connected to another (empty) account: nothing may disappear here, everything goes up there.
+#[test]
+fn another_account_deletes_nothing() {
+    let (a, other) = (Mock::start().unwrap(), Mock::start().unwrap());
+    a.storage.lock().unwrap().account = "one".into();
+    other.storage.lock().unwrap().account = "two".into();
+    let (o, g) = device(&a, "account");
+    write(&o, "a.txt", "1\n");
+    sync(&g);
+    let g = FolderSync::new(&o, cloud(&other, "/Notes"), None, None).unwrap();
+    let b = sync(&g);
+    assert!(b.deleted_local.is_empty(), "{b:?}");
+    assert_eq!(b.uploaded, ["a.txt"]);
+    assert_eq!(read(&o, "a.txt").as_deref(), Some("1\n"));
+    assert_eq!(a.content("/Notes/a.txt").unwrap(), b"1\n");
+    // Same account again: deleting works as usual.
+    std::fs::remove_file(o.join("a.txt")).unwrap();
+    assert_eq!(sync(&g).deleted_removes, ["a.txt"]);
+}
+
+/// What cannot be read at the moment is not deleted.
+#[cfg(unix)]
+#[test]
+fn unreadable_is_not_deleted() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let a = Mock::start().unwrap();
+    let (o, g) = device(&a, "unreadable");
+    write(&o, "sub/a.txt", "1\n");
+    write(&o, "b.txt", "2\n");
+    sync(&g);
+    let sub = o.join("sub");
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let locked = std::fs::read_dir(&sub).is_err();
+    if !locked {
+        // root may read everything: a link to itself cannot be read by anybody.
+        std::fs::remove_dir_all(&sub).unwrap();
+        symlink("sub", &sub).unwrap();
+    }
+    let b = g.synchronize(None, &|_, _| {}).unwrap();
+    assert!(b.deleted_removes.is_empty() && !b.error.is_empty(), "{b:?}");
+    assert_eq!(a.content("/Notes/sub/a.txt").unwrap(), b"1\n");
+    if locked {
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(sync(&g).unchanged, 2);
+    }
+}
+
+/// State outside the folder, folder suddenly empty (drive not mounted): fetch again, delete nothing.
+#[test]
+fn empty_folder_deletes_nothing() {
+    let a = Mock::start().unwrap();
+    let (o, state) = (folder("drive"), folder("state"));
+    write(&o, "a.txt", "1\n");
+    write(&o, "b.txt", "2\n");
+    let g = FolderSync::new(&o, cloud(&a, "/Notes"), Some(&state), None).unwrap();
+    sync(&g);
+    std::fs::remove_dir_all(&o).unwrap();
+    std::fs::create_dir(&o).unwrap();
+    let b = sync(&g);
+    assert!(b.deleted_removes.is_empty(), "{b:?}");
+    assert_eq!(read(&o, "a.txt").as_deref(), Some("1\n"));
 }

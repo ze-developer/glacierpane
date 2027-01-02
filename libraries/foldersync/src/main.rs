@@ -92,7 +92,7 @@ fn execute(z: &State, op: &str, n: &Value) -> Result<Value, Error> {
                 .get("files")
                 .and_then(Value::as_array)
                 .map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect());
-            let g = FolderSync::fresh(&PathBuf::from(local), Box::new(CloudFolder::fresh(Arc::from(provider), folder)), state.as_deref(), only)?;
+            let g = FolderSync::new(&PathBuf::from(local), Box::new(CloudFolder::new(Arc::from(provider), folder)), state.as_deref(), only)?;
             let id = g.id();
             *z.sync.write().unwrap() = Some(Arc::new(g));
             Ok(json!({"remote": id}))

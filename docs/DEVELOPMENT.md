@@ -8,7 +8,7 @@ just run table py              # example in the native window
 just run hello ts                # the same example in TypeScript
 just run hello py --browser      # host interface in the browser (hot reload)
 just app ~/my_app.py          # your own app file (optionally followed by --browser, --web, --web-standalone)
-just run collection py --web       # client-server: app here, interface in the browser of another computer (D-031)
+just run collection py --web       # client-server: app here, interface in the browser (D-031); from another computer: GLACIERPANE_ADDRESS=0.0.0.0, without a login!
 just run collection ts --web-standalone  # everything in the browser (only TypeScript apps without node:…)
 just test                        # type checking, tests, conformance, buffers
 just check                       # like test, plus calm layout – before every commit

@@ -60,7 +60,7 @@ mod tests {
         assert_eq!((info.rate, info.channels), (48_000, 1));
         assert!((info.duration.unwrap() - 1.0).abs() < 1e-6);
 
-        let mut a = Analyse::fresh(info.rate, info.channels).unwrap();
+        let mut a = Analyse::new(info.rate, info.channels).unwrap();
         let names = a.names();
         let mut frames = 0;
         while let Some((_, values)) = e.read().unwrap() {
@@ -130,7 +130,7 @@ mod tests {
         unsafe { std::env::set_var("GLACIERPANE_BUFFER_FOLDER", &folder) };
         let file = folder.join("short.wav");
         wav_sinus(&file, 8_000, 440.0, 0.5, 0.2);
-        let mut d = crate::Service::fresh();
+        let mut d = crate::Service::new();
         let path = serde_json::json!({"path": file, "analysis": false});
         d.command("open", &path).unwrap();
         d.command("play", &serde_json::Value::Null).unwrap();

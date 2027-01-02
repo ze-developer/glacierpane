@@ -7,9 +7,10 @@
 //   GLACIERPANE_OPEN=1 opens the browser automatically.
 //
 // With GLACIERPANE_MODE=web it is the server side of a client-server web app (web): the app runs here, the interface
-// in a browser on any computer (address: GLACIERPANE_ADDRESS, default 0.0.0.0 = all networks). Then the browser shows
-// the file dialog (upload to here, places of the app), and client audio plays in the browser (audio library as
-// WebAssembly). No login yet: use only in trusted networks.
+// in a browser on any computer (address: GLACIERPANE_ADDRESS, default only this computer; 0.0.0.0 = all networks). Then
+// the browser shows the file dialog (upload to here, places of the app), and client audio plays in the browser (audio library as
+// WebAssembly). There is no login yet: whoever reaches the address can use the
+// app and its files. So open it only in trusted networks.
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFile, readFileSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -59,7 +60,7 @@ const server = await createServer({
     port: Number(process.env.GLACIERPANE_DEV_PORT ?? 5173),
     strictPort: false,
     open: process.env.GLACIERPANE_OPEN === "1",
-    ...(inWeb ? { host: process.env.GLACIERPANE_ADDRESS ?? "0.0.0.0", allowedHosts: true } : {}),
+    ...(inWeb ? process.env.GLACIERPANE_ADDRESS ? { host: process.env.GLACIERPANE_ADDRESS, allowedHosts: true } : { host: "127.0.0.1" } : {}),
   },
 });
 

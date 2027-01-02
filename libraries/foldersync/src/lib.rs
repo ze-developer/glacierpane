@@ -29,6 +29,11 @@ pub const STATE_FOLDER: &str = ".foldersync";
 pub trait Peer: Send + Sync {
     /// Identifier under which the state is saved, e.g. `dropbox:/Notes`.
     fn id(&self) -> String;
+    /// Stable id of the account behind it (`None`: unknown). If it changes, nothing known before counts any more:
+    /// otherwise every file that another account does not have would look deleted there.
+    fn account(&self) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
     /// All files (recursive), `Entry::path` relative. If the folder does not exist: empty.
     fn files(&self) -> Result<Vec<Entry>, Error>;
     fn info(&self, path: &str) -> Result<Option<Entry>, Error>;
@@ -46,7 +51,7 @@ pub struct CloudFolder {
 }
 
 impl CloudFolder {
-    pub fn fresh(provider: Arc<dyn Provider>, folder: &str) -> Self {
+    pub fn new(provider: Arc<dyn Provider>, folder: &str) -> Self {
         CloudFolder { provider, folder: path_norm(folder) }
     }
 
@@ -69,6 +74,10 @@ impl CloudFolder {
 impl Peer for CloudFolder {
     fn id(&self) -> String {
         format!("{}:{}", self.provider.name(), if self.folder.is_empty() { "/" } else { &self.folder })
+    }
+
+    fn account(&self) -> Result<Option<String>, Error> {
+        Ok(self.provider.account()?.get("id").and_then(Value::as_str).map(str::to_owned))
     }
 
     fn files(&self) -> Result<Vec<Entry>, Error> {
@@ -155,6 +164,8 @@ struct Base {
 #[derive(Default)]
 struct Status {
     id: String,
+    /// Account the files were agreed with (`Peer::account`).
+    account: Option<String>,
     /// Key: path in lower case.
     files: BTreeMap<String, Base>,
 }
@@ -175,10 +186,18 @@ fn sha(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn stamp(p: &Path) -> Option<Stamp> {
-    let m = std::fs::metadata(p).ok().filter(|m| m.is_file())?;
+/// `Ok(None)` only if the file is certainly not there. Everything else (no permission, broken drive) is an error:
+/// taking it for “deleted” would delete the file on the other devices too.
+fn stamp(p: &Path) -> std::io::Result<Option<Stamp>> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let m = match std::fs::metadata(p) {
+        Ok(m) if m.is_file() => m,
+        Ok(_) => return Ok(None),
+        Err(e) if matches!(e.kind(), NotFound | NotADirectory) => return Ok(None),
+        Err(e) => return Err(e),
+    };
     let time = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0);
-    Some(Stamp { size: m.len(), time })
+    Ok(Some(Stamp { size: m.len(), time }))
 }
 
 /// Only paths like `a/b.txt`: no empty parts, no `.`/`..`, nothing absolute – a name from the remote must never write
@@ -223,7 +242,7 @@ pub struct FileStatus {
 impl FolderSync {
     /// `local`: the folder on this device. `state`: where base and state are (default:
     /// `local/.foldersync/<identifier>`). `only`: only these files (relative), otherwise all.
-    pub fn fresh(local: &Path, peer: Box<dyn Peer>, state: Option<&Path>, only: Option<Vec<String>>) -> Result<Self, Error> {
+    pub fn new(local: &Path, peer: Box<dyn Peer>, state: Option<&Path>, only: Option<Vec<String>>) -> Result<Self, Error> {
         let id = peer.id();
         let state = state.map(Path::to_path_buf).unwrap_or_else(|| {
             let name: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
@@ -256,7 +275,7 @@ impl FolderSync {
         let file = self.state.join("status.json");
         let text = match std::fs::read_to_string(&file) {
             Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Status { id, files: BTreeMap::new() }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Status { id, ..Status::default() }),
             Err(e) => return Err(Error::Otherwise(format!("{}: {e}", file.display()))),
         };
         let v: Value = serde_json::from_str(&text).map_err(|e| Error::Otherwise(format!("{}: {e}", file.display())))?;
@@ -270,7 +289,8 @@ impl FolderSync {
             let z = |f: &str| b.get(f).and_then(Value::as_u64).unwrap_or(0);
             files.insert(k.clone(), Base { path: t("path"), revision: t("revision"), sha: t("sha256"), size: z("size"), time: z("mtime") });
         }
-        Ok(Status { id, files })
+        let account = v.get("account").and_then(Value::as_str).map(str::to_owned);
+        Ok(Status { id, account, files })
     }
 
     fn save_status(&self, s: &Status) -> Result<(), Error> {
@@ -281,7 +301,7 @@ impl FolderSync {
                 (k.clone(), json!({"path": b.path, "revision": b.revision, "sha256": b.sha, "size": b.size, "mtime": b.time}))
             })
             .collect();
-        let v = json!({"version": 1, "remote": s.id, "files": files});
+        let v = json!({"version": 1, "remote": s.id, "account": s.account, "files": files});
         write_file(&self.state.join("status.json"), serde_json::to_string_pretty(&v).unwrap_or_default().as_bytes())
             .map_err(|e| Error::Otherwise(format!("Saving the state: {e}")))
     }
@@ -304,7 +324,14 @@ impl FolderSync {
         let mut double = BTreeSet::new();
         let mut opened = vec![(self.local.clone(), String::new())];
         while let Some((folder, prefix)) = opened.pop() {
-            let Ok(list) = std::fs::read_dir(&folder) else { continue };
+            let list = match std::fs::read_dir(&folder) {
+                Ok(l) => l,
+                Err(e) => {
+                    // The files below stay as they are: `stamp` reports an error for them too.
+                    error.push((prefix.trim_end_matches('/').to_owned(), format!("the folder cannot be read: {e}")));
+                    continue;
+                }
+            };
             for e in list.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 let rel = format!("{prefix}{name}");
@@ -319,7 +346,14 @@ impl FolderSync {
                     if !self.wanted(&k) {
                         continue;
                     }
-                    let Some(st) = stamp(&e.path()) else { continue };
+                    let st = match stamp(&e.path()) {
+                        Ok(Some(st)) => st,
+                        Ok(None) => continue,
+                        Err(e) => {
+                            error.push((rel, e.to_string()));
+                            continue;
+                        }
+                    };
                     if out.insert(k.clone(), Local { path: rel.clone(), stamp: st }).is_some() {
                         double.insert(k);
                     }
@@ -342,6 +376,12 @@ impl FolderSync {
         let mut out = Vec::new();
         for k in key {
             let (l, b) = (local.get(k), status.files.get(k));
+            // Cannot be read at the moment: nothing certain to say.
+            if let (None, Some(b)) = (l, b)
+                && !matches!(stamp(&self.local_path(&b.path)), Ok(None))
+            {
+                continue;
+            }
             let state = match (l, b) {
                 (Some(_), None) => "new",
                 (None, Some(_)) => "deleted",
@@ -364,8 +404,22 @@ impl FolderSync {
         let mut status = self.load_status()?;
         let mut b = Report::default();
         let local = self.local(&mut b.error);
+        // The folder is completely empty although files are known (drive not mounted, folder deleted): fetch everything
+        // again instead of deleting it on all other devices. Only possible if the state is stored elsewhere.
+        if !status.files.is_empty() && std::fs::read_dir(&self.local).is_ok_and(|mut d| d.next().is_none()) {
+            status.files.clear();
+        }
         let mut removed = BTreeMap::new();
-        for e in self.peer.files()? {
+        let there = self.peer.files()?;
+        if let Some(account) = self.peer.account()?
+            && status.account.as_ref() != Some(&account)
+        {
+            // Another account: start without a base, then both sides only get what they are missing.
+            status.files.clear();
+            status.account = Some(account);
+            self.save_status(&status)?;
+        }
+        for e in there {
             let k = e.path.to_lowercase();
             if !safe(&e.path) {
                 b.error.push((e.path.clone(), "the name cannot be saved here".into()));
@@ -394,7 +448,7 @@ impl FolderSync {
                     self.peer.info(&name).map(|fresh| r = fresh)
                 };
                 let result = step.and_then(|()| {
-                    let l = self.local_now(&k, local.get(&k), &status);
+                    let l = self.local_now(&k, local.get(&k), &status)?;
                     self.file(&mut status, &k, l, r.clone(), merge, progress, &mut b)
                 });
                 match result {
@@ -432,9 +486,15 @@ impl FolderSync {
     }
 
     /// Local file as it is now (may have come or gone since the search).
-    fn local_now(&self, k: &str, before: Option<&Local>, status: &Status) -> Option<Local> {
-        let path = before.map(|l| l.path.clone()).or_else(|| status.files.get(k).map(|b| b.path.clone()))?;
-        stamp(&self.local_path(&path)).map(|stamp| Local { path, stamp })
+    fn local_now(&self, k: &str, before: Option<&Local>, status: &Status) -> Result<Option<Local>, Error> {
+        let Some(path) = before.map(|l| l.path.clone()).or_else(|| status.files.get(k).map(|b| b.path.clone())) else {
+            return Ok(None);
+        };
+        Ok(self.stamp_of(&path)?.map(|stamp| Local { path, stamp }))
+    }
+
+    fn stamp_of(&self, rel: &str) -> Result<Option<Stamp>, Error> {
+        stamp(&self.local_path(rel)).map_err(|e| Error::Otherwise(format!("{rel}: {e}")))
     }
 
     fn read_local(&self, l: &Local) -> Result<Vec<u8>, Error> {
@@ -445,11 +505,11 @@ impl FolderSync {
     /// `Conflict`: the app has just written.
     fn replace_local(&self, rel: &str, data: &[u8], expected: Option<Stamp>) -> Result<Stamp, Error> {
         let p = self.local_path(rel);
-        if stamp(&p) != expected {
+        if self.stamp_of(rel)? != expected {
             return Err(Error::Conflict(rel.to_owned()));
         }
         write_file(&p, data).map_err(|e| Error::Otherwise(format!("{rel}: {e}")))?;
-        stamp(&p).ok_or_else(|| Error::Otherwise(format!("{rel}: not there after writing")))
+        self.stamp_of(rel)?.ok_or_else(|| Error::Otherwise(format!("{rel}: not there after writing")))
     }
 
     fn agree(&self, status: &mut Status, k: &str, path: &str, e: &Entry, data: &[u8], st: Option<Stamp>) -> Result<(), Error> {
@@ -528,7 +588,7 @@ impl FolderSync {
                 (Some(lo), _) => {
                     progress(&path, "upload");
                     let d = local(&mut local_data, lo)?;
-                    let when = base.as_ref().map(|ba| Condition::Revision(ba.revision.clone())).unwrap_or(Condition::Fresh);
+                    let when = base.as_ref().map(|ba| Condition::Revision(ba.revision.clone())).unwrap_or(Condition::New);
                     let e = self.peer.write(&path, &d, &when)?;
                     self.agree(status, k, &path, &e, &d, Some(lo.stamp))?;
                     b.uploaded.push(path);
@@ -557,7 +617,7 @@ impl FolderSync {
                     if let Some(lo) = &l {
                         progress(&path, "delete-local");
                         let p = self.local_path(&lo.path);
-                        if stamp(&p) != Some(lo.stamp) {
+                        if self.stamp_of(&lo.path)? != Some(lo.stamp) {
                             return Err(Error::Conflict(path));
                         }
                         std::fs::remove_file(&p).map_err(|e| Error::Otherwise(format!("{path}: {e}")))?;
@@ -583,7 +643,7 @@ impl FolderSync {
                 (Some(lo), None) => {
                     progress(&path, "upload");
                     let d = local(&mut local_data, lo)?;
-                    let e = self.peer.write(&path, &d, &Condition::Fresh)?;
+                    let e = self.peer.write(&path, &d, &Condition::New)?;
                     self.agree(status, k, &path, &e, &d, Some(lo.stamp))?;
                     b.uploaded.push(path);
                     Ok(())
@@ -631,7 +691,7 @@ impl FolderSync {
                             let st_copy = self.replace_local(&copy, &ld, None)?;
                             let st = self.replace_local(&path, &rd, Some(lo.stamp))?;
                             self.agree(status, k, &path, &re, &rd, Some(st))?;
-                            match self.peer.write(&copy, &ld, &Condition::Fresh) {
+                            match self.peer.write(&copy, &ld, &Condition::New) {
                                 Ok(e) => self.agree(status, &kk, &copy, &e, &ld, Some(st_copy))?,
                                 // Is there locally; will be uploaded next time.
                                 Err(e) => b.error.push((copy.clone(), e.to_string())),

@@ -75,7 +75,7 @@ pub struct ClockService {
 }
 
 impl ClockService {
-    pub fn fresh() -> Self {
+    pub fn new() -> Self {
         Self::default()
     }
 
@@ -91,7 +91,7 @@ impl ClockService {
                 let inbox = FileInbox::from_bytes(bytes, extension.as_deref())?;
                 let info = inbox.info().clone();
                 let with_analyse = n.get("analysis").and_then(Value::as_bool).unwrap_or(true);
-                let analyse = if with_analyse { Some(Analyse::fresh(info.rate, info.channels).map_err(|e| e.to_string())?) } else { None };
+                let analyse = if with_analyse { Some(Analyse::new(info.rate, info.channels).map_err(|e| e.to_string())?) } else { None };
                 let buffer = match analyse.as_ref().map(Analyse::names) {
                     Some(n) => json!({"wave": n.wave, "spectrum": n.spectrum, "history": n.history}),
                     None => Value::Null,
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn plays_in_time_to_the_end() {
         unsafe { std::env::set_var("GLACIERPANE_BUFFER_FOLDER", std::env::temp_dir().join(format!("gp-clock-{}", std::process::id()))) };
-        let mut d = ClockService::fresh();
+        let mut d = ClockService::new();
         let info = d.command("open", &json!({"path": "sound.wav"}), Some(wav(8000, 1.0))).unwrap();
         assert_eq!(info["sampleRate"], 8000);
         let mut w = Vec::new();
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn wrong_bytes_give_a_clear_error() {
-        let mut d = ClockService::fresh();
+        let mut d = ClockService::new();
         let mut asf = vec![0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
         asf.extend([0u8; 100]);
         let e = d.command("open", &json!({}), Some(asf)).unwrap_err();

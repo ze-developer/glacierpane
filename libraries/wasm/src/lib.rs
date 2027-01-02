@@ -111,7 +111,7 @@ pub extern "C" fn gp_close_fetcher(nr: u32) {
 /// [`gp_output_length`]).
 #[unsafe(no_mangle)]
 pub extern "C" fn gp_test_signal_new() -> u32 {
-    Z.with_borrow_mut(|z| match TestSignal::fresh() {
+    Z.with_borrow_mut(|z| match TestSignal::new() {
         Ok(t) => {
             z.output = t.names_json().into_bytes();
             let nr = z.next;

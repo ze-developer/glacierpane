@@ -25,9 +25,9 @@ Reply: `{"re": id, "ok": true, "result": …}` or `{"re": id, "ok": false, "erro
 | `login.start` | `provider` (default: the first one), `appKey` (default: Glacierpane's app key at this provider), `redirect` (default `false`; `true` or `"app"`) | `{url, redirectUri}` – address for the user; with `redirect: "app"` the browser then opens the app via the scheme of `redirectUri`, the app gives the address to `login.finish`; with `redirect: true` the provider then sends the browser to this program (error if no port is free: then without `redirect`) |
 | `login.wait` | – | only after `login.start` with `redirect`: waits until the browser comes back (at most 10 minutes), then like `login.finish` |
 | `login.cancel` | – | `{}` – ends the login that was started; a waiting `login.wait` ends with an error |
-| `login.finish` | `code`: shown to the user by the provider – or the whole address the browser was sent to (the redirect did not arrive: too late, other computer) | `{access: access, account: {name, email} \| null}`; connected afterwards |
+| `login.finish` | `code`: shown to the user by the provider – or the whole address the browser was sent to (the redirect did not arrive: too late, other computer) | `{access: access, account: {id, name, email} \| null}`; connected afterwards |
 | `connect` | `access` (access) | `{}` – checks nothing online; errors come with the first request |
-| `account` | – | `{name, email}` |
+| `account` | – | `{id, name, email}`; `id` stays the same for an account |
 | `info` | `path` | `{entry: Entry \| null}` |
 | `list` | `path` (default: root), `recursive` (default `false`) | `{entries: [entry …]}` |
 | `read` | `path`, `file` (optional: save there instead of `data`) | `{entry, data}` (Base64) or `{entry}` |

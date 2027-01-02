@@ -52,7 +52,7 @@ fn growing_moves_while_read() {
 
 #[test]
 fn test_signal_and_snapshot() {
-    let mut t = TestSignal::fresh().unwrap();
+    let mut t = TestSignal::new().unwrap();
     let names: std::collections::HashMap<String, String> =
         t.names_json().trim_matches(['{', '}']).split(", ").map(|p| {
             let (k, v) = p.split_once(": ").unwrap();

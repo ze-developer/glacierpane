@@ -79,7 +79,7 @@ impl Playback {
         let info = inbox.info().clone();
         let new_analyse = || -> Result<Option<Analyse>, String> {
             if with_analyse {
-                Analyse::fresh(info.rate, info.channels).map(Some).map_err(|e| e.to_string())
+                Analyse::new(info.rate, info.channels).map(Some).map_err(|e| e.to_string())
             } else {
                 Ok(None)
             }
@@ -257,7 +257,7 @@ mod sound {
         let device = host.default_output_device().ok_or("no output device")?;
         let config = configuration(&device, g.rate).ok_or("no suitable format (f32)")?;
         let device_k = config.channels as usize;
-        let mut converter = Converter::fresh(g.rate, config.sample_rate, g.channels);
+        let mut converter = Converter::new(g.rate, config.sample_rate, g.channels);
         let (g, analyse, lost) = (g.clone(), analyse.clone(), lost.clone());
         let stream = device
             .build_output_stream::<f32, _, _>(
@@ -314,7 +314,7 @@ mod sound {
     }
 
     impl Converter {
-        fn fresh(file_rate: u32, device_rate: u32, channels: usize) -> Self {
+        fn new(file_rate: u32, device_rate: u32, channels: usize) -> Self {
             Converter {
                 step: file_rate as f64 / device_rate as f64,
                 phase: 0.0,

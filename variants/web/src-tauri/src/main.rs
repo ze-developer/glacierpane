@@ -145,16 +145,27 @@ fn gp_clipboard(text: String, secret: bool, clear_after: Option<u64>) -> Result<
         }
         s.text(text.clone())
     })?;
+    *to_clear().lock().unwrap_or_else(|e| e.into_inner()) = clear_after.map(|_| text.clone());
     if let Some(sec) = clear_after {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(sec));
-            let _ = store_with(|c| match c.get_text() {
-                Ok(now) if now == text => c.clear(),
-                _ => Ok(()),
-            });
+            clear_clipboard(&text);
         });
     }
     Ok(())
+}
+
+/// Text that is to be cleared later (`clear_after`): if the host ends before that, it clears it then.
+fn to_clear() -> &'static Mutex<Option<String>> {
+    static TEXT: Mutex<Option<String>> = Mutex::new(None);
+    &TEXT
+}
+
+fn clear_clipboard(text: &str) {
+    let _ = store_with(|c| match c.get_text() {
+        Ok(now) if now == text => c.clear(),
+        _ => Ok(()),
+    });
 }
 
 /// Open an address in the system's browser (`url.open`). Only http and https.
@@ -489,7 +500,7 @@ fn main() {
                 single::drag(window.app_handle(), e);
             }
         })
-        .manage(single::Opened::fresh(files))
+        .manage(single::Opened::new(files))
         .manage(AppId(app_id))
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(Bridge::default()))
@@ -509,6 +520,13 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("The Glacierpane host could not start");
+        .build(tauri::generate_context!())
+        .expect("The Glacierpane host could not start")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Some(text) = to_clear().lock().ok().and_then(|mut t| t.take())
+            {
+                clear_clipboard(&text);
+            }
+        });
 }

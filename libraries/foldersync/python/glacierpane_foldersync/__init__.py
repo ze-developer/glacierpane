@@ -105,7 +105,7 @@ class Foldersync:
         except Exception:
             pass
 
-    # --- intern --------------------------------------------------------------
+    # --- internal --------------------------------------------------------------
     def _write(self, msg: dict[str, Any]) -> None:
         assert self._proc.stdin is not None
         with self._lock:

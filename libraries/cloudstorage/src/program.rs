@@ -187,7 +187,7 @@ fn execute(z: &State, op: &str, n: &Value) -> Result<Value, Error> {
         "write" => {
             let when = match (n.get("ifRevision").and_then(Value::as_str), n.get("ifAbsent").and_then(Value::as_bool)) {
                 (Some(r), _) => Condition::Revision(r.to_owned()),
-                (None, Some(true)) => Condition::Fresh,
+                (None, Some(true)) => Condition::New,
                 _ => Condition::Always,
             };
             let e = provider()?.write(text(n, "path")?, &content(n)?, &when)?;

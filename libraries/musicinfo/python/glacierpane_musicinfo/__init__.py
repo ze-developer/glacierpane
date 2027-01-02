@@ -104,7 +104,7 @@ class Musicinfo:
         except Exception:
             pass
 
-    # --- intern --------------------------------------------------------------------
+    # --- internal --------------------------------------------------------------------
     def _ask(self, msg: dict[str, Any], timeout: Optional[float] = 60,
                 on_progress: Optional[Callable[..., Any]] = None) -> Any:
         ev: tuple[threading.Event, list[Any], Optional[Callable[..., Any]]] = (threading.Event(), [], on_progress)

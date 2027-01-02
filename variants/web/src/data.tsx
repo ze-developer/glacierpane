@@ -99,7 +99,7 @@ interface CellPos {
 function Table({ node }: ViewProps) {
   const p = node.props as unknown as TableProps;
   const emit = useEmit();
-  const [editing, setEditing] = useState<(CellPos & { text: string }) | null>(null);
+  const [editing, setEditing] = useState<{ rowId: string; colId: string; text: string } | null>(null);
   const [focus, setFocus] = useState<CellPos | null>(null);
   // Until the app sends the new tree, the table shows the entered value.
   const [pending, setPending] = useState<Record<string, CellValue>>({});
@@ -143,20 +143,30 @@ function Table({ node }: ViewProps) {
     );
   };
 
+  // Editing remembers ids, not positions: the app may insert or delete rows meanwhile.
+  const editPos: CellPos = {
+    row: editing ? p.rows.findIndex((row) => row.id === editing.rowId) : -1,
+    col: editing ? p.columns.findIndex((col) => col.id === editing.colId) : -1,
+  };
+
   const startEdit = (pos: CellPos, initial?: string) => {
     if (!editable[pos.col]) return;
     const col = p.columns[pos.col];
-    if (!col) return;
+    const row = p.rows[pos.row];
+    if (!col || !row) return;
     setFocus(pos);
-    setEditing({ ...pos, text: initial ?? editText(col, valueAt(pos.row, pos.col)) });
+    setEditing({ rowId: row.id, colId: col.id, text: initial ?? editText(col, valueAt(pos.row, pos.col)) });
   };
 
   /** Accepts the input. false if it is invalid (editing stays open). */
   const commit = (): boolean => {
     if (!editing) return true;
-    const col = p.columns[editing.col];
-    const row = p.rows[editing.row];
-    if (!col || !row) return true;
+    const col = p.columns[editPos.col];
+    const row = p.rows[editPos.row];
+    if (!col || !row) {
+      setEditing(null); // the row is gone
+      return true;
+    }
     let value: CellValue;
     if (col.kind === "number") {
       const n = parseNumber(editing.text);
@@ -166,8 +176,8 @@ function Table({ node }: ViewProps) {
       value = editing.text;
     }
     setEditing(null);
-    if (value !== valueAt(editing.row, editing.col)) {
-      setPending((prev) => ({ ...prev, [keyOf(editing.row, editing.col)]: value }));
+    if (value !== valueAt(editPos.row, editPos.col)) {
+      setPending((prev) => ({ ...prev, [keyOf(editPos.row, editPos.col)]: value }));
       emit(p.onEdit, { row: row.id, column: col.id, value });
     }
     return true;
@@ -185,7 +195,7 @@ function Table({ node }: ViewProps) {
 
   const onEditorKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!editing) return;
-    const pos = { row: editing.row, col: editing.col };
+    const pos = editPos;
     if (e.key === "Escape") {
       e.preventDefault();
       setEditing(null);
@@ -229,7 +239,7 @@ function Table({ node }: ViewProps) {
   };
 
   const invalid =
-    editing !== null && p.columns[editing.col]?.kind === "number" && parseNumber(editing.text) === undefined;
+    editing !== null && p.columns[editPos.col]?.kind === "number" && parseNumber(editing.text) === undefined;
 
   return (
     <div className="gp-table-wrap" style={styleToCss(node.style)}>
@@ -252,7 +262,7 @@ function Table({ node }: ViewProps) {
           {p.rows.map((row, r) => (
             <tr key={row.id} className={cls(row.id === selected && "is-selected")}>
               {p.columns.map((col, c) => {
-                const isEditing = editing?.row === r && editing.col === c;
+                const isEditing = editing?.rowId === row.id && editing.colId === col.id;
                 const isFocus = focus?.row === r && focus.col === c;
                 return (
                   <td

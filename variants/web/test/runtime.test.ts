@@ -34,7 +34,7 @@ function setup(audio?: AudioPipe) {
   };
   const rt = new Runtime(transport, win, audio);
   const app = (msg: object) => deliver(JSON.stringify(msg));
-  const hello = () => app({ op: "hello", id: 1, protocol: "0.1", sdk: { name: "test", version: "0" }, app: { id: "t", name: "Test" } });
+  const hello = () => app({ op: "hello", id: 1, protocol: "0.2", sdk: { name: "test", version: "0" }, app: { id: "t", name: "Test" } });
   return { rt, sent, app, hello, win, transport };
 }
 
@@ -48,12 +48,16 @@ describe("Runtime", () => {
     expect(rt.getState().connected).toBe(true);
   });
 
-  it("rejects another major protocol version", async () => {
+  it("rejects another protocol version", async () => {
     const { rt, sent, app } = setup();
     await rt.start();
-    app({ op: "hello", id: 1, protocol: "1.0", sdk: { name: "t", version: "0" }, app: { id: "t", name: "T" } });
-    expect(sent).toContainEqual(expect.objectContaining({ event: "error", code: "protocol-mismatch" }));
-    expect(sent.at(-1)).toMatchObject({ re: 1, ok: false });
+    // Before 1.0 the second number counts too.
+    for (const [i, protocol] of ["1.0", "0.1"].entries()) {
+      const id = i + 1;
+      app({ op: "hello", id, protocol, sdk: { name: "t", version: "0" }, app: { id: "t", name: "T" } });
+      expect(sent.filter((m) => m.code === "protocol-mismatch")).toHaveLength(id);
+      expect(sent.at(-1)).toMatchObject({ re: id, ok: false });
+    }
   });
 
   it("reports invalid messages with their path, without crashing", async () => {

@@ -35,11 +35,18 @@ class Confirmation(val title: String, val subtitle: String?, val cancel: String?
  *   (setInvalidatedByBiometricEnrollment): then the secret is gone (`invalidated`) and the app asks for the
  *   password again. So nobody can get in later with their own finger.
  * - Only the encrypted form (IV and ciphertext) is stored, in the app's private preferences.
+ * - Storing again uses a new key under another alias; the old one goes only when the new ciphertext is saved. So a
+ *   cancelled confirmation leaves the secret that was there before.
  */
 object Secrets {
   private const val STORAGE = "glacierpane-secrets"
   private const val KEYSTORE = "AndroidKeyStore"
-  private fun alias(name: String) = "glacierpane-secret-$name"
+
+  /** `slot`: which key of this secret; empty for secrets from before there were slots. */
+  private fun alias(name: String, slot: String) = "glacierpane-secret-$name" + if (slot.isEmpty()) "" else "#$slot"
+
+  /** Slot of the key that the saved text (`iv:ciphertext` or `iv:ciphertext:slot`) was encrypted with. */
+  private fun slotOf(text: String?): String = text?.split(":")?.getOrNull(2) ?: ""
 
   private fun store(ctx: Context) = ctx.getSharedPreferences(STORAGE, Context.MODE_PRIVATE)
 
@@ -56,8 +63,8 @@ object Secrets {
 
   private fun keystore() = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
-  private fun newKey(name: String): SecretKey {
-    val b = KeyGenParameterSpec.Builder(alias(name), KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+  private fun newKey(alias: String): SecretKey {
+    val b = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
       .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
       .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
       .setKeySize(256)
@@ -75,32 +82,42 @@ object Secrets {
   }
 
   fun remove(ctx: Context, name: String) {
+    val slot = slotOf(store(ctx).getString(name, null))
     store(ctx).edit().remove(name).apply()
-    runCatching { keystore().deleteEntry(alias(name)) }
+    runCatching { keystore().deleteEntry(alias(name, slot)) }
   }
 
   fun store(act: FragmentActivity, name: String, value: String, question: Confirmation, done: () -> Unit, error: (SecretError) -> Unit) {
     if (BiometricManager.from(act).canAuthenticate(BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
       return error(SecretError("unavailable", "No fingerprint or face is set up."))
     }
+    val before = alias(name, slotOf(store(act).getString(name, null)))
+    val slot = System.currentTimeMillis().toString()
+    val fresh = alias(name, slot)
+    val discard = { runCatching { keystore().deleteEntry(fresh) } }
     val cipher = try {
-      runCatching { keystore().deleteEntry(alias(name)) }
-      Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, newKey(name)) }
+      Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, newKey(fresh)) }
     } catch (e: Exception) {
+      discard()
       return error(SecretError("unavailable", "Key not created: ${e.message ?: e}"))
     }
     confirm(act, question, cipher, { c ->
       val ciphertext = c.doFinal(value.toByteArray(Charsets.UTF_8))
-      val text = Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ciphertext, Base64.NO_WRAP)
-      store(act).edit().putString(name, text).apply()
+      val text = Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ciphertext, Base64.NO_WRAP) + ":" + slot
+      // commit, not apply: the old key may go only when the new text is really saved.
+      if (!store(act).edit().putString(name, text).commit()) throw IllegalStateException("The secret could not be saved.")
+      if (before != fresh) runCatching { keystore().deleteEntry(before) }
       done()
-    }, error)
+    }, { e ->
+      discard()
+      error(e)
+    })
   }
 
   fun fetch(act: FragmentActivity, name: String, question: Confirmation, done: (String) -> Unit, error: (SecretError) -> Unit) {
     val text = store(act).getString(name, null) ?: return error(SecretError("not_found", "No secret “$name”."))
     val (iv, ciphertext) = text.split(":").map { Base64.decode(it, Base64.NO_WRAP) }.let { it[0] to it[1] }
-    val key = keystore().getKey(alias(name), null) as SecretKey?
+    val key = keystore().getKey(alias(name, slotOf(text)), null) as SecretKey?
     if (key == null) {
       remove(act, name)
       return error(SecretError("invalidated", "The key is missing; please set it up again."))

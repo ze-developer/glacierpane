@@ -543,8 +543,8 @@ it via the capabilities in `hello`.
 | Buffers | files in `/dev/shm` | the same | the same, copies over the network | buffer module of the page (WebAssembly) |
 | Reading files (`readFolder`, `readFile`) | file system | the same | file system of the server | what the user has brought into the browser |
 
-- **web:** `dev/dev-host.mjs` with `GLACIERPANE_MODE=web` listens on `GLACIERPANE_ADDRESS` (default all
-  networks). Uploads are in a folder of the session (`<temp>/glacierpane-web-<user>-<pid>/uploaded/…`, deleted
+- **web:** `dev/dev-host.mjs` with `GLACIERPANE_MODE=web` listens on `GLACIERPANE_ADDRESS` (default only
+  this computer, `0.0.0.0` = all networks). Uploads are in a folder of the session (`<temp>/glacierpane-web-<user>-<pid>/uploaded/…`, deleted
   at the end); the browser may only look around in places the app has named in `dialog.open` (`places`).
   Buffers are read via copies as in the development host. **No login yet.**
 - **web-standalone:** `dev/web-standalone-host.mjs <app.ts>` delivers host and app as one page; the TS SDK

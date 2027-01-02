@@ -27,7 +27,7 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn fresh() -> Self {
+    pub fn new() -> Self {
         Self::default()
     }
 

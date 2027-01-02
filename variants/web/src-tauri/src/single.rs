@@ -18,7 +18,7 @@ use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State};
 pub struct Opened(Mutex<Option<Vec<String>>>);
 
 impl Opened {
-    pub fn fresh(files: Vec<String>) -> Self {
+    pub fn new(files: Vec<String>) -> Self {
         Self(Mutex::new(Some(files)))
     }
 }

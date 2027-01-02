@@ -68,7 +68,7 @@ class Work:
 
     def status(self) -> dict[str, Any]:
         """For ``Status(work)``."""
-        return {"busy": self.busy, "value": self.value, "error": self.error, "on_dismiss": self._way}
+        return {"busy": self.busy, "value": self.value, "error": self.error, "on_dismiss": self._dismiss}
 
-    def _way(self) -> None:
+    def _dismiss(self) -> None:
         self.error = None

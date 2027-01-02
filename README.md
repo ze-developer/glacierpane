@@ -70,6 +70,10 @@ and pnpm in your home directory. Then it compiles for a few minutes; later start
 
 macOS and iOS are planned.
 
+**App on a server:** there is no login yet. By default only your own computer reaches the app; if you open it with
+`GLACIERPANE_ADDRESS`, everybody who reaches the address can use the app and its files. So do this only in networks you
+trust.
+
 ## How it works
 
 An app and its window are two programs that talk to each other in JSON. The **host** draws (today with Tauri and the web

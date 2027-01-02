@@ -49,6 +49,7 @@ export async function saveSettings(appId: string, name: string, value: unknown):
   await mkdir(dirname(target), { recursive: true });
   // First write completely, then rename: after a crash there is never half a file.
   const fresh = `${target}.${process.pid}.fresh`;
-  await writeFile(fresh, text);
+  // Only for the user: the access to a cloud is in here too.
+  await writeFile(fresh, text, { mode: 0o600 });
   await rename(fresh, target);
 }

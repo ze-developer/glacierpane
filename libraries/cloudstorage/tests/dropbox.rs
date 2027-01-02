@@ -29,12 +29,12 @@ fn login_with_code() {
 #[test]
 fn write_only_with_matching_revision() {
     let (a, d) = connected();
-    let e1 = d.write("/Notes/Shopping.txt", b"Milk\n", &Condition::Fresh).unwrap();
+    let e1 = d.write("/Notes/Shopping.txt", b"Milk\n", &Condition::New).unwrap();
     assert_eq!(e1.path, "/Notes/Shopping.txt");
     assert_eq!(e1.hash.as_deref(), Some(content_hash(b"Milk\n").as_str()));
     // The same content as new once more: no conflict; different content: conflict.
-    assert!(d.write("/Notes/Shopping.txt", b"Milk\n", &Condition::Fresh).is_ok());
-    assert_eq!(d.write("/Notes/Shopping.txt", b"Bread\n", &Condition::Fresh), Err(Error::Conflict("/Notes/Shopping.txt".into())));
+    assert!(d.write("/Notes/Shopping.txt", b"Milk\n", &Condition::New).is_ok());
+    assert_eq!(d.write("/Notes/Shopping.txt", b"Bread\n", &Condition::New), Err(Error::Conflict("/Notes/Shopping.txt".into())));
 
     let e2 = d.write("/Notes/Shopping.txt", b"Milk\nBread\n", &Condition::Revision(e1.revision.clone())).unwrap();
     assert_ne!(e2.revision, e1.revision);
@@ -99,7 +99,7 @@ fn renew_token_and_throttle() {
     a.storage.lock().unwrap().throttle = 1;
     assert_eq!(d.read("/a.txt").unwrap().0, b"1");
     // Invalid access: login required.
-    let wrong = Dropbox::fresh("mock", "unknown").redirect(&a.address);
+    let wrong = Dropbox::new("mock", "unknown").redirect(&a.address);
     assert!(matches!(wrong.info("/a.txt"), Err(Error::Login(_))));
 }
 
@@ -109,7 +109,7 @@ fn offline() {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", l.local_addr().unwrap());
     drop(l);
-    let d = Dropbox::fresh("k", "r").redirect(&address);
+    let d = Dropbox::new("k", "r").redirect(&address);
     assert!(matches!(d.info("/a.txt"), Err(Error::Net(_))));
 }
 

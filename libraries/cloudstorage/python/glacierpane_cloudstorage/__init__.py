@@ -170,7 +170,7 @@ class Cloudstorage:
         except Exception:
             pass
 
-    # --- intern --------------------------------------------------------------
+    # --- internal --------------------------------------------------------------
     @staticmethod
     def _condition(msg: dict[str, Any], if_revision: Optional[str], if_absent: bool) -> dict[str, Any]:
         if if_revision:

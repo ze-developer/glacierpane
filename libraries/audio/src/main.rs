@@ -28,7 +28,7 @@ fn main() {
     });
 
     send(json!({"event": "hello", "name": "glacierpane-audio", "version": env!("CARGO_PKG_VERSION")}));
-    let mut service = Service::fresh();
+    let mut service = Service::new();
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(row) => {

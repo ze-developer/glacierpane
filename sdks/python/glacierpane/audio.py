@@ -111,7 +111,7 @@ class ClientAudio:
         except Exception:
             pass
 
-    # --- intern --------------------------------------------------------------------
+    # --- internal --------------------------------------------------------------------
     def _ask(self, msg: dict[str, Any]) -> dict[str, Any]:
         reply = self._app._ask_and_wait(msg)
         if not reply.get("ok"):

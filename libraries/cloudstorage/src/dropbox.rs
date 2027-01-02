@@ -181,7 +181,7 @@ pub struct Dropbox {
 }
 
 impl Dropbox {
-    pub fn fresh(app_key: &str, refresh_token: &str) -> Self {
+    pub fn new(app_key: &str, refresh_token: &str) -> Self {
         Dropbox {
             app_key: app_key.to_owned(),
             refresh_token: refresh_token.to_owned(),
@@ -201,7 +201,7 @@ impl Dropbox {
         let text = |k: &str| {
             z.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| Error::Login(format!("{k} is missing in the access")))
         };
-        Ok(Self::fresh(text("appKey")?, text("refreshToken")?))
+        Ok(Self::new(text("appKey")?, text("refreshToken")?))
     }
 
     /// The permanent access that the app remembers (it contains the refresh token: treat it like a password).
@@ -363,7 +363,7 @@ impl Provider for Dropbox {
         }
         let mode = match when {
             Condition::Always => json!("overwrite"),
-            Condition::Fresh => json!("add"),
+            Condition::New => json!("add"),
             Condition::Revision(r) => json!({".tag": "update", "update": r}),
         };
         let arg = json!({"path": p, "mode": mode, "autorename": false, "mute": true, "strict_conflict": true});
@@ -376,7 +376,7 @@ impl Provider for Dropbox {
         let e = entry(&v).ok_or_else(|| Error::Otherwise("Dropbox: answer without details of the file".into()))?;
         // `add` reports no conflict if an equal file already exists; then the content is right anyway. But a different
         // file must not go unnoticed.
-        if *when == Condition::Fresh && e.hash.as_deref().is_some_and(|h| h != content_hash(data)) {
+        if *when == Condition::New && e.hash.as_deref().is_some_and(|h| h != content_hash(data)) {
             return Err(Error::Conflict(p));
         }
         Ok(e)
@@ -414,6 +414,7 @@ impl Provider for Dropbox {
         }
         let v = a.json()?;
         Ok(json!({
+            "id": v.get("account_id").and_then(Value::as_str),
             "name": v.pointer("/name/display_name").and_then(Value::as_str),
             "email": v.get("email").and_then(Value::as_str),
         }))
@@ -507,7 +508,7 @@ impl Login {
             .get("refresh_token")
             .and_then(Value::as_str)
             .ok_or_else(|| Error::Otherwise("Dropbox: no refresh_token (token_access_type=offline?)".into()))?;
-        let mut d = Dropbox::fresh(&self.app_key, refresh);
+        let mut d = Dropbox::new(&self.app_key, refresh);
         d.endpoints = self.endpoints.clone();
         if let Some(t) = v.get("access_token").and_then(Value::as_str) {
             let s = v.get("expires_in").and_then(Value::as_u64).unwrap_or(3600).saturating_sub(60).max(30);

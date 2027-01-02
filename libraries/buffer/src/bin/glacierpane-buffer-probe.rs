@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse::<f64>().ok());
 
-    let mut signal = TestSignal::fresh()?;
+    let mut signal = TestSignal::new()?;
     println!("{}", signal.names_json());
 
     let end = Arc::new(AtomicBool::new(false));

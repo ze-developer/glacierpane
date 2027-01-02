@@ -282,7 +282,7 @@ struct Storage {
 unsafe impl Send for Storage {}
 
 impl Storage {
-    fn fresh(mut block: Block, form: Form) -> Result<Self, Error> {
+    fn new(mut block: Block, form: Form) -> Result<Self, Error> {
         let page_bytes = form.page_bytes()?;
         if block.length() < form.total_bytes()? {
             return Err(Error::Invalid("file shorter than its shape".into()));
@@ -390,7 +390,7 @@ impl Attachment {
             k[O_CENTER..O_CENTER + 4].copy_from_slice(&1u32.to_le_bytes());
             k[O_READ_PAGE..O_READ_PAGE + 4].copy_from_slice(&2u32.to_le_bytes());
         }
-        let s = match Storage::fresh(block, form) {
+        let s = match Storage::new(block, form) {
             Ok(s) => s,
             Err(e) => {
                 store::remove(folder, &name);
@@ -719,7 +719,7 @@ fn open_storage(folder: &Path, name: &str) -> Result<Storage, Error> {
     if !fits {
         return invalid("the sizes do not match the file");
     }
-    let s = Storage::fresh(block, form)?;
+    let s = Storage::new(block, form)?;
     if s.state() == 0 {
         return invalid("the writer has not finished the header yet");
     }

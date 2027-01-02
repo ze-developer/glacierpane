@@ -598,7 +598,7 @@ const PanelActions = ({ node }: ViewProps) => <Container node={node} className="
 
 // --- Register -------------------------------------------------------------------
 
-const registry: Record<Node["type"], (p: ViewProps) => ReactNode> = {
+export const registry: Record<Node["type"], (p: ViewProps) => ReactNode> = {
   Column,
   Row,
   Card,

@@ -185,7 +185,7 @@ mod storage {
     unsafe impl Sync for Mem {}
 
     impl Mem {
-        fn fresh(overall: usize) -> Arc<Mem> {
+        fn new(overall: usize) -> Arc<Mem> {
             // u64: 8-byte aligned, as the atomic fields require.
             let mut values = vec![0u64; overall.div_ceil(8)].into_boxed_slice();
             let start = values.as_mut_ptr() as *mut u8;
@@ -217,7 +217,7 @@ mod storage {
             // Android has both: a module in the page (“m”) and the native part (“n”).
             let kind = if cfg!(target_arch = "wasm32") { "m" } else { "n" };
             let name = format!("{kind}{}", RUNNING.fetch_add(1, Ordering::Relaxed));
-            Ok((Block { mem: Mem::fresh(overall) }, name))
+            Ok((Block { mem: Mem::new(overall) }, name))
         }
 
         pub(crate) fn open(_folder: &Path, name: &str) -> Result<Block, Error> {
@@ -246,7 +246,7 @@ mod storage {
         /// Move to a larger block: copy everything, then set the successor – from then on header and data of the new
         /// block count.
         pub(crate) fn enlarge(&mut self, overall: usize) -> Result<(), Error> {
-            let fresh = Mem::fresh(overall);
+            let fresh = Mem::new(overall);
             // SAFETY: both blocks belong to the writer; the old one is at most as long as the new one.
             unsafe { std::ptr::copy_nonoverlapping(self.mem.start, fresh.start, self.mem.length.min(overall)) };
             let _ = self.mem.successor.set(fresh.clone());

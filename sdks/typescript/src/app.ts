@@ -208,6 +208,11 @@ function toOpen(types: FileType[]): string[] {
     .map((a) => `--open=${resolve(a)}`);
 }
 
+const NOT_CONNECTED = "Not connected to the host yet – call this in onReady, a handler or a command.";
+
+/** Part of the version that has to be the same: before 1.0 also the second number ("0.2"), then only the first. */
+const compatible = (version: string) => version.split(".").slice(0, version.startsWith("0.") ? 2 : 1).join(".");
+
 export class App {
   private renderFn?: () => El;
   private readonly commands = new Map<string, { def: P.Command; run: () => unknown }>();
@@ -302,6 +307,7 @@ export class App {
    * If the host cannot do that, the promise is rejected with the error. Then it redraws.
    */
   openDialog(request: DialogRequest): Promise<string[]> {
+    if (!this.connected) return Promise.reject(new Error(NOT_CONNECTED));
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, (reply) => {
@@ -328,6 +334,7 @@ export class App {
    * `code` "blocked" (pop-up blocker in the browser), "unsupported" or "invalid" – then show the address yourself.
    */
   openUrl(url: string): Promise<void> {
+    if (!this.connected) return Promise.reject(new Error(NOT_CONNECTED));
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, (reply) => {
@@ -344,7 +351,7 @@ export class App {
    */
   request(msg: { op: string } & Msg): Promise<P.Reply> {
     if (!this.connected) {
-      return Promise.reject(new Error("Not connected to the host yet – call this in onReady, a handler or a command."));
+      return Promise.reject(new Error(NOT_CONNECTED));
     }
     return new Promise((resolve) => {
       const id = this.nextId++;
@@ -702,7 +709,7 @@ export class App {
   /** true = connected now (for the first time). */
   private onHello(hello: P.HostHello): boolean {
     if (this.connected) return false; // Development host after a reload
-    if (hello.protocol.split(".")[0] !== PROTOCOL_VERSION.split(".")[0]) {
+    if (compatible(hello.protocol) !== compatible(PROTOCOL_VERSION)) {
       console.error(`[glacierpane] The host speaks protocol ${hello.protocol}, the SDK ${PROTOCOL_VERSION}.`);
       this.quit();
       return false;

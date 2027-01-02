@@ -127,7 +127,7 @@ class ServerAudio:
             pass
         self._proc.terminate()
 
-    # --- intern --------------------------------------------------------------------
+    # --- internal --------------------------------------------------------------------
     def _ask(self, msg: dict[str, Any], timeout: float = 10) -> Any:
         with self._lock:
             id_ = self._next

@@ -322,7 +322,7 @@ def Table(
     ``columns``: dicts with ``id``, ``label`` and optionally ``kind`` ("text"/"number"), ``editable``, ``width``,
     ``decimals`` – or ``(id, label)`` tuples.
     ``rows``: dicts with ``id`` and one value per column, e.g. ``{"id": "r1", "name": "Rent", "value": 950}``.
-    ``on_edit(row_id, column_id, value)``: a cell what changed; for number columns ``value`` is a number or
+    ``on_edit(row_id, column_id, value)``: a cell was changed; for number columns ``value`` is a number or
     ``None``.
     ``selected``: id of the selected row; ``on_select(row_id)``: row chosen.
     Columns with ``kind="date"`` expect values as ``"YYYY-MM-DD"``.

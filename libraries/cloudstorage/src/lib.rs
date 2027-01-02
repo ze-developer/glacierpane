@@ -49,7 +49,7 @@ pub enum Condition {
     /// Always (overwrites what is there).
     Always,
     /// Only if the file does not exist yet.
-    Fresh,
+    New,
     /// Only if the file has exactly this revision.
     Revision(String),
 }
@@ -124,7 +124,7 @@ pub trait Provider: Send + Sync {
     /// The same checksum as `Entry::hash`, computed locally; this shows without downloading whether two contents are
     /// equal.
     fn hash(&self, data: &[u8]) -> Option<String>;
-    /// Who is logged in (`name`, `email`), as far as the provider tells.
+    /// Who is logged in (`id`: stable, `name`, `email`), as far as the provider tells.
     fn account(&self) -> Result<Value, Error> {
         Ok(Value::Null)
     }

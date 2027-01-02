@@ -8,4 +8,5 @@ export const TEXTS = {
   clear: "Clear",
   back: "Back",
   close: "Close",
+  broken: "This content cannot be shown:",
 };

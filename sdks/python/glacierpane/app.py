@@ -54,6 +54,11 @@ def _to_open(types: list[dict[str, Any]]) -> list[str]:
             if a.rsplit(".", 1)[-1].lower() in extensions and os.path.exists(a)]
 
 
+def _compatible(version: str) -> str:
+    """Part of the version that has to be the same: before 1.0 also the second number ("0.2"), then only the first."""
+    return ".".join(version.split(".")[: 2 if version.startswith("0.") else 1])
+
+
 class App:
     """A Glacierpane app.
 
@@ -696,7 +701,7 @@ class App:
     def _on_hello(self, hello: dict[str, Any]) -> None:
         if self._connected:
             return  # Development host after a reload
-        if str(hello.get("protocol", "")).split(".")[0] != PROTOCOL_VERSION.split(".")[0]:
+        if _compatible(str(hello.get("protocol", ""))) != _compatible(PROTOCOL_VERSION):
             _log(f"The host speaks protocol {hello.get('protocol')}, the SDK {PROTOCOL_VERSION}.")
             self.quit()
             return

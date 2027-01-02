@@ -4,8 +4,8 @@
 #
 #   scripts/run-example.sh <name> py|ts            with a native host window
 #   scripts/run-example.sh <name> py|ts --browser  host interface in the browser (hot reload)
-#   scripts/run-example.sh <name> py|ts --web      client-server: app here, interface in the browser of any
-#                                                  computer (GLACIERPANE_ADDRESS, default: all networks)
+#   scripts/run-example.sh <name> py|ts --web      client-server: app here, interface in the browser;
+#                                                  GLACIERPANE_ADDRESS=0.0.0.0: also from other computers (no login!)
 #   scripts/run-example.sh <name> ts --web-standalone  everything in the browser (only TypeScript, only the SDK)
 #   scripts/run-example.sh <name> py|ts [--browser] [arguments for the app …]
 #   scripts/run-example.sh <file.py|.ts> [--browser] [arguments for the app …]

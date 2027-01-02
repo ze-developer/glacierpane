@@ -175,6 +175,9 @@ export class Runtime {
     }
   }
 
+  /** A component broke while drawing (HostApp). */
+  readonly drawingFailed = (message: string): void => this.error({ code: "internal", message: `Drawing failed: ${message}` });
+
   private dispatch(key: string, msg: Msg): void {
     const id = msg.id;
     let ok = true;
@@ -182,8 +185,9 @@ export class Runtime {
 
     switch (key) {
       case "op:hello": {
-        const major = (v: string) => v.split(".")[0];
-        if (major(msg.protocol as string) !== major(PROTOCOL_VERSION)) {
+        // Before 1.0 the second number counts too: 0.1 and 0.2 are not compatible.
+        const compatible = (v: string) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
+        if (compatible(msg.protocol as string) !== compatible(PROTOCOL_VERSION)) {
           ok = false;
           error = { code: "protocol-mismatch", message: `The host speaks protocol ${PROTOCOL_VERSION}, the app ${String(msg.protocol)}.` };
           this.error({ code: "protocol-mismatch", message: error.message });

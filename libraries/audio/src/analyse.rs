@@ -46,7 +46,7 @@ pub struct Names {
 }
 
 impl Analyse {
-    pub fn fresh(rate: u32, channels: usize) -> Result<Self, Error> {
+    pub fn new(rate: u32, channels: usize) -> Result<Self, Error> {
         let wave = RingWriter::create(Form {
             kind: Kind::Ring,
             rows: rate as usize * 2,

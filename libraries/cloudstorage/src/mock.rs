@@ -30,6 +30,8 @@ pub struct File {
 
 #[derive(Default)]
 pub struct Storage {
+    /// `account_id`; change it to play another account.
+    pub account: String,
     /// Key: path in lower case (Dropbox does not distinguish upper and lower case).
     pub files: BTreeMap<String, File>,
     next: u64,
@@ -61,7 +63,7 @@ impl Storage {
 }
 
 pub struct Mock {
-    /// z. B. `http://127.0.0.1:43123`
+    /// e.g. `http://127.0.0.1:43123`
     pub address: String,
     pub storage: Arc<Mutex<Storage>>,
 }
@@ -396,7 +398,7 @@ fn rpc(s: &mut Storage, way: &str, arg: &Value) -> Result {
                 error(409, "path_lookup/not_found/..")
             }
         }
-        "/2/users/get_current_account" => (200, json!({"name": {"display_name": "Mock"}, "email": "mock@example.invalid"})),
+        "/2/users/get_current_account" => (200, json!({"account_id": s.account, "name": {"display_name": "Mock"}, "email": "mock@example.invalid"})),
         _ => (404, json!({"error_summary": "unknown endpoint"})),
     }
 }

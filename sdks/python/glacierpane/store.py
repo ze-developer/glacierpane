@@ -37,5 +37,7 @@ def save(app_id: str, name: str, value: Any) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     # First write completely, then rename: after a crash there is never half a file.
     fresh = target.with_name(f"{target.name}.{os.getpid()}.fresh")
-    fresh.write_text(text, encoding="utf-8")
+    # Only for the user: the access to a cloud is in here too.
+    with open(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(text)
     fresh.replace(target)

@@ -44,6 +44,10 @@ Program: `$GLACIERPANE_FOLDERSYNC`, otherwise `$GLACIERPANE_TARGET/release/glaci
   rest follows next time. There is no queue: the next sync sees by itself what has changed.
 - **State:** `state` (default `local/.foldersync/<remote>/`): `status.json` and the base of each file below
   `base/`. `.foldersync` is never synced. If the state belongs to another remote, `open` rejects it.
+- **Nothing is deleted by mistake:** the state remembers the account (`id` from `cloudstorage`). With another account
+  it starts without a base: both sides only get what they are missing. What cannot be read at the moment (no
+  permission, broken drive) is reported in `errors` and stays untouched there. If the state is stored elsewhere and the
+  folder is suddenly completely empty (drive not mounted), everything is fetched again.
 - Names from the cloud storage that would write outside the folder (`..`, absolute) are rejected. Two local
   files that differ only in upper and lower case are not synced (Dropbox takes them for the same one).
 - Not protected: two programs that sync the same local folder with the same state **at the same time**. An app

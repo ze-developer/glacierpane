@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { Component, type ReactNode, useEffect } from "react";
 import { NodeView } from "./components.tsx";
 import { FileDialogLayer } from "./file-dialog.tsx";
 import { useHostState, useRuntime } from "./context.ts";
 import { ConfirmationLayer } from "./confirmation.tsx";
 import { findCommand } from "./shortcuts.ts";
+import { TEXTS } from "./texts.ts";
 import type { ResizeDir } from "./window.ts";
 
 const EDGES: [ResizeDir, string][] = [
@@ -68,6 +69,26 @@ function useNoBrowserMenu() {
   }, []);
 }
 
+/**
+ * If a component breaks while drawing, React would remove the whole window. Instead the app is told (`error`), the
+ * window shows the reason and can still be closed; the next tree of the app is tried again.
+ */
+class Safe extends Component<{ tree: unknown; onError: (message: string) => void; children: ReactNode }, { error: string | null; tree: unknown }> {
+  state = { error: null as string | null, tree: this.props.tree };
+  static getDerivedStateFromError(e: unknown) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  static getDerivedStateFromProps(p: { tree: unknown }, s: { tree: unknown }) {
+    return p.tree === s.tree ? null : { tree: p.tree, error: null };
+  }
+  componentDidCatch(e: unknown) {
+    this.props.onError(e instanceof Error ? e.message : String(e));
+  }
+  render() {
+    return this.state.error === null ? this.props.children : <div className="gp-waiting" role="alert">{`${TEXTS.broken} ${this.state.error}`}</div>;
+  }
+}
+
 export function HostApp() {
   const { tree, connected, drag } = useHostState();
   const rt = useRuntime();
@@ -76,7 +97,9 @@ export function HostApp() {
   return (
     <div className="gp-root" data-platform={rt.win.platform}>
       {tree ? (
-        <NodeView node={tree} />
+        <Safe tree={tree} onError={rt.drawingFailed}>
+          <NodeView node={tree} />
+        </Safe>
       ) : (
         <div className="gp-waiting">{connected ? "Waiting for content …" : "Waiting for the app …"}</div>
       )}

@@ -102,7 +102,7 @@ class CloudFile:
         self._set("updated")
         return data
 
-    # --- intern --------------------------------------------------------------
+    # --- internal --------------------------------------------------------------
     def _provider(self) -> Optional[str]:
         """Provider where the file is stored; a copy is valid only for it."""
         return (getattr(self._account, "access", None) or {}).get("provider")
