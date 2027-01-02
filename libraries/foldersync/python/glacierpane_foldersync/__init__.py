@@ -15,7 +15,7 @@ Sync local folders with folders in the cloud storage (D-048, D-082)::
 
 The app chooses the base: everything that has to be remembered is there, and nothing in the synced folders.
 If something looks like a mistake (``LocalFolderMissing``, ``ManyFilesMissing`` …), nothing is changed and the app
-decides. ``access`` comes from ``glacierpane_cloudstorage`` (``login_finish(code)["access"]``).
+decides; only with ``details["started"]`` it happened in the middle of the sync. ``access`` comes from ``glacierpane_cloudstorage`` (``login_finish(code)["access"]``).
 Protocol: libraries/foldersync/PROTOCOL.md.
 """
 
@@ -86,7 +86,8 @@ class DatabaseDamaged(FoldersyncError):
 
 
 class StateDamaged(FoldersyncError):
-    """What is known about a remote folder cannot be read. ``reset_remote``: start over, nothing is deleted."""
+    """What is remembered cannot be read. With ``details["remote"]`` it concerns this remote folder: ``reset_remote``, start
+    over, nothing is deleted. Without it the lists are damaged: ``reset_lists``, then add the folders again."""
 
 
 _PROBLEMS: dict[str, type[FoldersyncError]] = {
@@ -170,6 +171,11 @@ class Foldersync:
     def reset_remote(self, remote: str) -> None:
         """Forget what was seen. The next sync is like the first one: both sides only get what they are missing."""
         self._ask({"op": "remote.reset", "remote": remote}, timeout=None)
+
+    def reset_lists(self) -> None:
+        """Replace damaged lists with empty ones. Afterwards look at ``locals`` and ``remotes`` and add what is missing. No
+        file of the user is deleted."""
+        self._ask({"op": "lists.reset"}, timeout=None)
 
     def remove_remote(self, remote: str) -> None:
         """Remove the entry and delete its ``folder`` in the base. The files here and in the cloud stay."""

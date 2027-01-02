@@ -47,6 +47,7 @@ import { CloudAccount, type CloudAccountOptions } from "glacierpane-cloudstorage
 import {
   DatabaseDamaged,
   type FileState,
+  FoldersOverlap,
   Foldersync,
   FoldersyncError,
   LocalFolderMissing,
@@ -214,9 +215,17 @@ async function remote(): Promise<string> {
   const [locals, remotes] = [await sync.locals(), await sync.remotes()];
   for (const [id, r] of Object.entries(remotes))
     if (locals[r.local] === folder && parts(r.path) === path && r.provider === access.provider) return id;
-  for (const id of Object.keys(remotes)) await sync.removeRemote(id);
-  for (const id of Object.keys(locals)) await sync.removeLocal(id);
-  return sync.addRemote({ name: "Notes", local: await sync.addLocal(folder), access, path });
+  // First add the new one: if the folder is rejected, everything stays as it was.
+  const local = Object.keys(locals).find((id) => locals[id] === folder) ?? (await sync.addLocal(folder));
+  const added = await sync.addRemote({ name: "Notes", local, access, path });
+  await forget(Object.keys(remotes), Object.keys(locals).filter((id) => id !== local));
+  return added;
+}
+
+/** Forget folders; their files stay. */
+async function forget(remotes: string[], locals: string[]) {
+  for (const id of remotes) await foldersync().removeRemote(id);
+  for (const id of locals) await foldersync().removeLocal(id);
 }
 
 async function readStatus() {
@@ -255,7 +264,7 @@ function synchronize(options: SyncOptions = {}, before?: () => Promise<void>) {
   });
 }
 
-/** What the user can do about a problem of the sync: label and action. Nothing was changed yet. */
+/** What the user can do about a problem of the sync: label and action. */
 function decisions(e: FoldersyncError): [string, () => void][] {
   const again = () => synchronize();
   const startOver = () => synchronize({}, async () => foldersync().resetRemote(await remote()));
@@ -268,6 +277,12 @@ function decisions(e: FoldersyncError): [string, () => void][] {
   if (e instanceof RemoteFolderMissing) return [["Try again", again], ["Upload everything again", startOver]];
   if (e instanceof WrongAccount) return [["Sync with this account", startOver]];
   if (e instanceof StateDamaged && e.details.remote) return [["Start over", startOver]];
+  if (e instanceof StateDamaged) return [["Set up the sync again", () => synchronize({}, () => foldersync().resetLists())]];
+  if (e instanceof FoldersOverlap) {
+    // e.g. a folder inside the one so far
+    const forgetAll = async () => forget(Object.keys(await foldersync().remotes()), Object.keys(await foldersync().locals()));
+    return [["Forget the folder so far", () => synchronize({}, forgetAll)]];
+  }
   if (e instanceof DatabaseDamaged) return [["Start a new log", () => synchronize({}, () => foldersync().resetDatabase())]];
   return [];
 }
@@ -465,7 +480,7 @@ function cardProblem() {
   return Card(
     {},
     Label("Your decision is needed", { variant: "heading" }),
-    Label(`${e.message} Nothing was changed.`),
+    Label(`${e.message} ${e.details.started ? "Some files may already be synced." : "Nothing was changed."}`),
     paths.length ? Label(paths.slice(0, 10).join(", ") + (paths.length > 10 ? ` and ${paths.length - 10} more` : ""), { variant: "muted" }) : null,
     Row({ gap: 8 }, ...decisions(e).map(([label, onClick]) => Button({ label, disabled: !!work.busy, onClick }))),
   );

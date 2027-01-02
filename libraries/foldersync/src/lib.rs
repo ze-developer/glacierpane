@@ -34,7 +34,7 @@ use sha2::{Digest, Sha256};
 /// Here earlier versions kept their state, inside the local folder. Skipped on both sides.
 const OLD_STATE_FOLDER: &str = ".foldersync";
 
-/// Something the app has to decide. Nothing was changed yet.
+/// Something the app has to decide. Nothing was changed yet, except with `started` in the details.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
     pub code: &'static str,
@@ -51,6 +51,14 @@ pub enum Failure {
 impl Failure {
     fn problem(code: &'static str, message: String, details: Value) -> Self {
         Failure::Problem(Box::new(Problem { code, message, details }))
+    }
+
+    /// It happened during the sync: some files may already be done.
+    fn started(mut self) -> Self {
+        if let Failure::Problem(p) = &mut self {
+            p.details["started"] = true.into();
+        }
+        self
     }
 
     pub fn other(message: String) -> Self {
@@ -402,6 +410,8 @@ struct Pair {
     local: PathBuf,
     /// `remote/<id>/` in the base.
     folder: PathBuf,
+    /// The same for the other remote folders with this local one.
+    others: Vec<PathBuf>,
     /// Missing for `status`.
     peer: Option<Box<dyn Peer>>,
 }
@@ -660,9 +670,12 @@ impl Pair {
     fn sync(&self, options: &Options, limits: Limits, log: &mut Log) -> Result<Report, Failure> {
         let wanted = Wanted::new(options.files.as_deref())?;
         let mut state = State::load(&self.folder)?;
-        let nothing_known = !state.files.keys().any(|k| wanted.has(k));
+        // All files count, also with a selection: otherwise the folder would be created anew and the others look deleted.
+        let nothing_known = state.files.is_empty();
         if !self.local_there()? {
-            if !nothing_known {
+            // The same for the other remote folders. What cannot be read there may be something known.
+            let known_elsewhere = || self.others.iter().any(|f| State::load(f).map_or(true, |s| !s.files.is_empty()));
+            if !nothing_known || known_elsewhere() {
                 return Err(self.local_missing());
             }
             std::fs::create_dir_all(&self.local).map_err(|e| Failure::other(format!("{}: {e}", self.local.display())))?;
@@ -701,7 +714,7 @@ impl Pair {
             Err(e) => {
                 // What is done stays done.
                 let _ = run.state.save();
-                return Err(e);
+                return Err(e.started());
             }
         };
         let full = run.report.abort.is_none() && options.files.is_none();

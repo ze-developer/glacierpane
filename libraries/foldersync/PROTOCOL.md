@@ -76,18 +76,19 @@ remote/<id>/
 ## Problems: the app decides
 
 If something looks like a mistake, `sync` answers with an error **before any file is changed**, and does so each time until
-the app has done something about it. Other remote folders are not affected.
+the app has done something about it. Other remote folders are not affected. Only if it happens in the middle of a sync (drive
+removed, log not writable), some files may already be done; then `details` has `started: true`.
 
 | `code` | When | `details` | What the app can do |
 |---|---|---|---|
-| `local_folder_missing` | a known local folder is not there, e.g. the drive is not connected. Also if it disappears during the sync; then it stops | `remote`, `path` | try again; `local.set`; `remote.reset`: download everything again |
+| `local_folder_missing` | a local folder is not there although this or another remote folder knows files in it, e.g. the drive is not connected. Also if it disappears during the sync; then it stops | `remote`, `path` | try again; `local.set`; `remote.reset` for all its remote folders: download everything again |
 | `remote_folder_missing` | a known remote folder is not there | `remote` | try again; `remote.set`; `remote.reset`: upload everything again |
 | `many_files_missing` | known files are missing on one side and would be deleted on the other: more than 10 **and** more than 20 % (`limits.set`), or all | `remote`, `known` (count), `missingLocal`, `missingRemote` (paths) | `sync` with `confirmDeletions` (valid only for these files) or with `manyMissing` |
 | `wrong_account` | the access belongs to another account than so far | `remote`, `known`, `current` | other access; `remote.reset`: start over with this one |
-| `state_damaged` | a state file cannot be read; without `remote` in `details` it is one of the lists | `remote`, `path` | `remote.reset` |
-| `database_damaged` | the log is missing or cannot be read | `path` | `database.reset` |
-| `folders_overlap` | two local folders are the same or one is inside the other (real paths, without links); also when adding | `paths` | `local.set`, `local.remove` |
-| `base_inside_folder` | the base is inside a local folder; also when adding | `base`, `path` | as above, or another base |
+| `state_damaged` | a state file cannot be read; without `remote` in `details` it is `settings.json`, `locals.json` or `remotes.json` | `remote`, `path` | `remote.reset`; without `remote`: `lists.reset` and add the folders again |
+| `database_damaged` | the log is missing or cannot be read. It is looked at completely once per `open` | `path` | `database.reset` |
+| `folders_overlap` | this local folder is the same as another one, inside it or around it (real paths, without links); also when adding | `paths` | `local.set`, `local.remove` |
+| `base_inside_folder` | the base is inside this local folder; also when adding | `base`, `path` | as above, or another base |
 
 Fewer missing files are taken for deleted and deleted on the other side. After `remote.reset` a sync is like the first one:
 both sides get what they are missing, files with different contents are merged, nothing is deleted.
@@ -101,6 +102,7 @@ Reply as with `cloudstorage`: `{"re", "ok", "result"}` or `"error": {"message", 
 |---|---|---|
 | `open` | `base` (folder; is created) | `{base}` |
 | `list` | – | `{locals: {id: {path}}, remotes: {id: {name, local, provider, path, account, folder}}}`; `folder`: its folder in the base |
+| `lists.reset` | – replace those of `settings.json`, `locals.json` and `remotes.json` that cannot be read. Without one of the two lists the remote folders and what was seen of them are forgotten; the files of the user stay, also in `local/` | – |
 | `limits.set` | `files`, `percent` (both optional) | – |
 | `local.add` | `path` (optional, absolute; default: in the base) | `{id, path}` |
 | `local.set` | `local` (id), `path` – the folder is somewhere else now | – |

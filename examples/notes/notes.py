@@ -34,7 +34,7 @@ from glacierpane import (
 from glacierpane_cloudstorage import CloudstorageError
 from glacierpane_cloudstorage.account import CloudAccount
 from glacierpane_foldersync import (
-    DatabaseDamaged, Foldersync, FoldersyncError, LocalFolderMissing, ManyFilesMissing, RemoteFolderMissing, StateDamaged,
+    DatabaseDamaged, FoldersOverlap, Foldersync, FoldersyncError, LocalFolderMissing, ManyFilesMissing, RemoteFolderMissing, StateDamaged,
     WrongAccount,
 )
 
@@ -182,11 +182,19 @@ def remote():
     for id_, r in remotes.items():
         if (locals_.get(r["local"]), r["path"].strip("/"), r["provider"]) == (folder, path, cloud.access["provider"]):
             return id_
+    # First add the new one: if the folder is rejected, everything stays as it was.
+    local = next((id_ for id_, p in locals_.items() if p == folder), None) or sync.add_local(folder)
+    new = sync.add_remote("Notes", local, cloud.access, path)
+    forget(remotes, [id_ for id_ in locals_ if id_ != local])
+    return new
+
+
+def forget(remotes, locals_):
+    """Forget folders; their files stay."""
     for id_ in remotes:
-        sync.remove_remote(id_)
+        foldersync().remove_remote(id_)
     for id_ in locals_:
-        sync.remove_local(id_)
-    return sync.add_remote("Notes", sync.add_local(folder), cloud.access, path)
+        foldersync().remove_local(id_)
 
 
 def progress(path, what):
@@ -223,7 +231,7 @@ def synchronize(before=None, **options):
 
 
 def decisions(e):
-    """What the user can do about a problem of the sync: label → action. Nothing was changed yet."""
+    """What the user can do about a problem of the sync: label → action."""
     start_over = lambda: synchronize(lambda: foldersync().reset_remote(remote()))
     if isinstance(e, ManyFilesMissing):
         return {"Delete them on the other side too": lambda: synchronize(confirm_deletions=e.paths),
@@ -236,6 +244,10 @@ def decisions(e):
         return {"Sync with this account": start_over}
     if isinstance(e, StateDamaged) and e.details.get("remote"):
         return {"Start over": start_over}
+    if isinstance(e, StateDamaged):
+        return {"Set up the sync again": lambda: synchronize(lambda: foldersync().reset_lists())}
+    if isinstance(e, FoldersOverlap):  # e.g. a folder inside the one so far
+        return {"Forget the folder so far": lambda: synchronize(lambda: forget(foldersync().remotes(), foldersync().locals()))}
     if isinstance(e, DatabaseDamaged):
         return {"Start a new log": lambda: synchronize(lambda: foldersync().reset_database())}
     return {}
@@ -442,7 +454,7 @@ def card_problem():
     paths = e.paths if isinstance(e, ManyFilesMissing) else []
     return Card(
         Label("Your decision is needed", variant="heading"),
-        Label(f"{e} Nothing was changed."),
+        Label(f"{e} " + ("Some files may already be synced." if e.details.get("started") else "Nothing was changed.")),
         *([Label(", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else ""), variant="muted")] if paths else []),
         Row(*(Button(label, disabled=bool(work.busy), on_click=lambda do=do: do()) for label, do in decisions(e).items()), gap=8),
     )

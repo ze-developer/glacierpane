@@ -268,7 +268,7 @@ describe("Table", () => {
 
 it("a component that breaks does not take the window with it", async () => {
   const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-  const { show, sent, win } = await setup();
+  const { rt, show, sent, win } = await setup();
   const { registry } = await import("../src/components.tsx");
   const before = registry.Spacer;
   registry.Spacer = () => {
@@ -282,6 +282,15 @@ it("a component that breaks does not take the window with it", async () => {
   expect(win.startDragging).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByLabelText("Close"));
   expect(sent.some((m) => m.op === "window.closing")).toBe(true);
+  // Even if the title bar itself is broken.
+  const bar = registry.TitleBar;
+  registry.TitleBar = registry.Spacer;
+  show({ type: "TitleBar", props: { title: "App" } });
+  expect(screen.getByRole("alert").textContent).toContain("broken on purpose");
+  const close = vi.spyOn(rt, "requestClose").mockResolvedValue();
+  fireEvent.click(screen.getByText("Close"));
+  expect(close).toHaveBeenCalledOnce();
+  registry.TitleBar = bar;
   registry.Spacer = before;
   show({ type: "Label", props: { text: "fine again" } });
   expect(screen.getByText("fine again")).toBeTruthy();

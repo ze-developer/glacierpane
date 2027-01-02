@@ -130,6 +130,7 @@ fn execute(z: &State, op: &str, n: &Value) -> Result<Value, Failure> {
                 .collect();
             Ok(json!({"locals": locals, "remotes": remotes}))
         }
+        "lists.reset" => base.reset_lists().map(done),
         "limits.set" => {
             let d = base.limits()?;
             let number = |k: &str, d: usize| n.get(k).and_then(Value::as_u64).map_or(d, |n| n as usize);

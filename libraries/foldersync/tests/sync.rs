@@ -30,8 +30,12 @@ struct Device {
 
 impl Device {
     fn peer(&self) -> Box<dyn Peer> {
+        self.peer_at(&self.base.remote(&self.id).unwrap().path)
+    }
+
+    fn peer_at(&self, path: &str) -> Box<dyn Peer> {
         let d = Dropbox::from_access(&self.access).unwrap().redirect(&self.address);
-        Box::new(CloudFolder::new(Arc::new(d), &self.base.remote(&self.id).unwrap().path))
+        Box::new(CloudFolder::new(Arc::new(d), path))
     }
 
     fn run(&self, o: Options) -> Result<Report, Failure> {
@@ -384,7 +388,7 @@ fn missing_local_folder() {
     // Also if the app allows deleting: a missing folder is something else than deleted files.
     for many_missing in [ManyMissing::Raise, ManyMissing::Delete, ManyMissing::Restore] {
         let (code, details) = problem(g.run(Options { many_missing, ..Options::default() }));
-        assert_eq!((code, &details["path"]), ("local_folder_missing", &json!(o)));
+        assert_eq!((code, &details["path"], &details["started"]), ("local_folder_missing", &json!(o), &Value::Null));
     }
     assert!(!o.exists() && g.base.status(&g.id, None).is_err());
     assert!(a.content("/Notes/a.txt").is_some() && a.content("/Notes/sub/b.txt").is_some());
@@ -498,7 +502,8 @@ fn drive_removed_during_the_sync() {
     sync(&g);
     write(&o, "a.txt", "changed\n");
     let r = g.base.sync_with(&g.id, Box::new(PulledOut(g.peer(), o.clone())), &Options { many_missing: ManyMissing::Delete, ..Options::default() });
-    assert_eq!(problem(r).0, "local_folder_missing");
+    let (code, details) = problem(r);
+    assert_eq!((code, &details["started"]), ("local_folder_missing", &json!(true)));
     assert!(!o.exists());
     for n in ["a", "b", "c"] {
         assert!(a.content(&format!("/Notes/{n}.txt")).is_some(), "{n}");
@@ -674,4 +679,128 @@ fn one_sync_at_a_time() {
     g.run(Options { progress: Some(&progress), ..Options::default() }).unwrap();
     assert_eq!(*code.lock().unwrap(), Some("busy"));
     assert!(second.reset_remote(&g.id).is_ok());
+}
+
+/// A selection with only a new file: the missing folder is still a problem, on both sides.
+#[test]
+fn missing_folder_with_selection() {
+    let a = Mock::start().unwrap();
+    let (o, g) = device(&a, "selection");
+    (0..20).for_each(|i| write(&o, &format!("{i}.txt"), "x\n"));
+    sync(&g);
+    let only = || g.run(Options { files: Some(vec!["new.txt".into()]), ..Options::default() });
+    std::fs::rename(&o, o.with_extension("away")).unwrap();
+    assert_eq!(problem(only()).0, "local_folder_missing");
+    assert!(!o.exists());
+    std::fs::rename(o.with_extension("away"), &o).unwrap();
+    (0..20).for_each(|i| a.remove(&format!("/Notes/{i}.txt")));
+    a.remove("/Notes");
+    write(&o, "new.txt", "x\n");
+    assert_eq!(problem(only()).0, "remote_folder_missing");
+}
+
+/// A new remote folder must not create a local folder that another one knows.
+#[test]
+fn missing_folder_known_by_another_remote() {
+    let a = Mock::start().unwrap();
+    let (o, g) = device(&a, "another");
+    write(&o, "a.txt", "1\n");
+    sync(&g);
+    a.set("/Second/b.txt", b"2\n");
+    let id = g.base.add_remote("second", &g.base.remote(&g.id).unwrap().local, "dropbox", "/Second").unwrap();
+    let second = Device { id, base: Base::open(g.base.folder()).unwrap(), address: a.address.clone(), access: a.access() };
+    std::fs::remove_dir_all(&o).unwrap();
+    assert_eq!(problem(second.run(Options::default())).0, "local_folder_missing");
+    assert!(!o.exists());
+    g.base.reset_remote(&g.id).unwrap();
+    assert_eq!(sync(&second).downloaded, ["b.txt"]);
+}
+
+/// If the old state cannot be deleted, it must not count for another account.
+#[cfg(unix)]
+#[test]
+fn reset_that_fails_keeps_the_account() {
+    use std::os::unix::fs::PermissionsExt;
+    let a = Mock::start().unwrap();
+    a.storage.lock().unwrap().account = "one".into();
+    let (o, g) = device(&a, "reset");
+    write(&o, "a.txt", "1\n");
+    sync(&g);
+    let f = g.base.remote_folder(&g.id);
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let r = g.base.reset_remote(&g.id);
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // root may delete anyway.
+    if r.is_err() {
+        assert_eq!(g.base.remote(&g.id).unwrap().account.as_deref(), Some("one"));
+        g.base.reset_remote(&g.id).unwrap();
+    }
+    assert_eq!(g.base.remote(&g.id).unwrap().account, None);
+    assert_eq!(sync(&g).unchanged, 1);
+}
+
+/// Two folders that overlap do not stop a third one.
+#[cfg(unix)]
+#[test]
+fn overlap_of_others_does_not_matter() {
+    let a = Mock::start().unwrap();
+    let (o, g) = device(&a, "third");
+    write(&o, "a.txt", "1\n");
+    let (one, two) = (folder("third-one"), folder("third-two"));
+    g.base.add_local(Some(&one)).unwrap();
+    let id = g.base.add_local(Some(&two)).unwrap();
+    std::fs::remove_dir(&two).unwrap();
+    std::os::unix::fs::symlink(&one, &two).unwrap();
+    assert_eq!(sync(&g).uploaded, ["a.txt"]);
+    let bad = g.base.add_remote("bad", &id, "dropbox", "/Bad").unwrap();
+    assert_eq!(problem(g.base.sync_with(&bad, g.peer(), &Options::default())).0, "folders_overlap");
+}
+
+#[test]
+fn damaged_lists() {
+    let a = Mock::start().unwrap();
+    let (o, g) = device(&a, "lists");
+    write(&o, "a.txt", "1\n");
+    sync(&g);
+    for name in ["remotes.json", "locals.json"] {
+        let (kept, id) = (g.base.locals().unwrap(), g.base.remotes().unwrap().into_keys().next().unwrap());
+        std::fs::write(g.base.folder().join(name), "{half").unwrap();
+        assert_eq!(problem(g.base.sync_with(&id, g.peer_at("/Notes"), &Options::default())).0, "state_damaged");
+        g.base.reset_lists().unwrap();
+        assert!(g.base.remotes().unwrap().is_empty() && !g.base.remote_folder(&id).exists());
+        let local = match g.base.locals().unwrap() {
+            l if name == "remotes.json" => {
+                assert_eq!(l, kept);
+                l.into_keys().next().unwrap()
+            }
+            l => {
+                assert!(l.is_empty());
+                g.base.add_local(Some(&o)).unwrap()
+            }
+        };
+        let id = g.base.add_remote("again", &local, "dropbox", "/Notes").unwrap();
+        let b = g.base.sync_with(&id, g.peer_at("/Notes"), &Options::default()).unwrap();
+        assert_eq!((b.unchanged, b.deleted_removes.len()), (1, 0));
+    }
+    // Lists that can be read stay.
+    std::fs::write(g.base.folder().join("settings.json"), "").unwrap();
+    g.base.reset_lists().unwrap();
+    assert_eq!((g.base.limits().unwrap(), g.base.remotes().unwrap().len()), (Limits::default(), 1));
+}
+
+/// Damage in the middle of the database: found when the base is used for the first time.
+#[test]
+fn damaged_page_in_the_database() {
+    use std::io::{Seek, SeekFrom, Write};
+    let a = Mock::start().unwrap();
+    let (o, g) = device(&a, "page");
+    (0..200).for_each(|i| write(&o, &format!("{i}.txt"), "x\n"));
+    sync(&g);
+    let db = g.base.folder().join("foldersync.sqlite");
+    let size = std::fs::metadata(&db).unwrap().len();
+    let mut f = std::fs::OpenOptions::new().write(true).open(&db).unwrap();
+    f.seek(SeekFrom::Start(size / 2 / 4096 * 4096)).unwrap();
+    f.write_all(&[0xff; 4096]).unwrap();
+    let again = Base::open(g.base.folder()).unwrap();
+    assert_eq!(problem(again.sync_with(&g.id, g.peer(), &Options::default())).0, "database_damaged");
 }

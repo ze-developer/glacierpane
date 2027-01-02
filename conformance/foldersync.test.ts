@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, it } from "vitest";
 import { Cloudstorage } from "../libraries/cloudstorage/typescript/src/index.ts";
-import { FoldersOverlap, Foldersync, LocalFolderMissing, ManyFilesMissing } from "../libraries/foldersync/typescript/src/index.ts";
+import { FoldersOverlap, Foldersync, LocalFolderMissing, ManyFilesMissing, StateDamaged } from "../libraries/foldersync/typescript/src/index.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 const target = process.env.GLACIERPANE_TARGET ?? join(repo, "target", userInfo().username);
@@ -65,6 +65,12 @@ it.skipIf(!there)("TypeScript: two devices, problems, log", async () => {
   await b.fs.removeRemote(b.remote);
   expect(await b.fs.remotes()).toEqual({});
   await expect(b.fs.status(b.remote)).rejects.toMatchObject({ code: "unknown_id" });
+  const { folder } = (await a.fs.remotes())[a.remote]!;
+  await writeFile(join(folder, "../../locals.json"), "{half");
+  expect(await a.fs.locals().catch((x: unknown) => x)).toBeInstanceOf(StateDamaged);
+  await a.fs.resetLists();
+  expect([await a.fs.locals(), await a.fs.remotes()]).toEqual([{}, {}]);
+  a.remote = await a.fs.addRemote({ name: "Notes", local: await a.fs.addLocal(a.folder), access, path: "/Notes" });
   process.env.GLACIERPANE_DROPBOX_BASE = "http://127.0.0.1:9";
   const offline = new Foldersync({ base: (await a.fs.remotes())[a.remote]!.folder.replace(/\/remote\/.*$/, "") });
   expect((await offline.sync(a.remote, access)).aborted).toMatchObject({ code: "network" });
@@ -78,7 +84,7 @@ import os, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from glacierpane_cloudstorage import Cloudstorage
-from glacierpane_foldersync import Foldersync, FoldersyncError, FoldersOverlap, LocalFolderMissing, ManyFilesMissing
+from glacierpane_foldersync import Foldersync, FoldersyncError, FoldersOverlap, LocalFolderMissing, ManyFilesMissing, StateDamaged
 def fails(kind, f):
     try: f()
     except kind as e: return e
@@ -114,6 +120,9 @@ assert (c["event"], c["side"], c["remote"]) == ("deleted", "remote", b.remote)
 assert b.fs.delete_changes(datetime.now(timezone.utc) + timedelta(minutes=1)) > 5 and b.fs.changes() == []
 b.fs.remove_remote(b.remote); assert b.fs.remotes() == {}
 assert fails(FoldersyncError, lambda: b.fs.status(b.remote)).code == "unknown_id"
+(a.fs.base / "locals.json").write_text("{half"); assert "remote" not in fails(StateDamaged, a.fs.locals).details
+a.fs.reset_lists(); assert a.fs.locals() == a.fs.remotes() == {}
+a.remote = a.fs.add_remote("Notes", a.fs.add_local(a.folder), access, "/Notes")
 os.environ["GLACIERPANE_DROPBOX_BASE"] = "http://127.0.0.1:9"
 offline = Foldersync(a.fs.base); assert offline.sync(a.remote, access)["aborted"]["code"] == "network"
 for x in (a.fs, b.fs, offline, storage): x.quit()

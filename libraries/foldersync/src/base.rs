@@ -16,12 +16,13 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use cloudstorage::{Error, Provider, path_norm};
 use serde_json::{Map, Value, json};
 
 use crate::log::Log;
-use crate::{CloudFolder, Failure, FileStatus, Options, Pair, Peer, Report, write_json};
+use crate::{CloudFolder, Failure, FileStatus, Options, Pair, Peer, Report, State, write_json};
 
 const SETTINGS: &str = "settings.json";
 const LOCALS: &str = "locals.json";
@@ -56,6 +57,8 @@ pub struct Remote {
 
 pub struct Base {
     folder: PathBuf,
+    /// The whole database was looked at once. That takes longer the more is in it, so not at every sync.
+    database_checked: AtomicBool,
 }
 
 impl Base {
@@ -63,7 +66,7 @@ impl Base {
     pub fn open(folder: &Path) -> Result<Self, Failure> {
         let f = |e: std::io::Error| Failure::other(format!("{}: {e}", folder.display()));
         std::fs::create_dir_all(folder).map_err(f)?;
-        let b = Base { folder: folder.canonicalize().map_err(f)? };
+        let b = Base { folder: folder.canonicalize().map_err(f)?, database_checked: AtomicBool::new(false) };
         let _lock = b.lock_lists()?;
         // settings.json comes last: if it is there, everything else has to be there too.
         if !b.folder.join(SETTINGS).exists() {
@@ -90,10 +93,37 @@ impl Base {
     // --- Lists ------------------------------------------------------------------
 
     fn read(&self, name: &str) -> Result<Map<String, Value>, Failure> {
+        let text = std::fs::read(self.folder.join(name)).map_err(|e| self.bad(name, &e.to_string()))?;
+        serde_json::from_slice(&text).map_err(|e| self.bad(name, &e.to_string()))
+    }
+
+    fn bad(&self, name: &str, reason: &str) -> Failure {
         let file = self.folder.join(name);
-        let bad = |e: String| Failure::problem("state_damaged", format!("{} cannot be read: {e}", file.display()), json!({"path": file}));
-        let text = std::fs::read(&file).map_err(|e| bad(e.to_string()))?;
-        serde_json::from_slice(&text).map_err(|e| bad(e.to_string()))
+        Failure::problem("state_damaged", format!("{} cannot be read: {reason}", file.display()), json!({"path": file}))
+    }
+
+    /// Replace what cannot be read among `settings.json`, `locals.json` and `remotes.json`. Without one of the lists the
+    /// remote folders have to be added again, and what was seen of them is forgotten. No file of the user is deleted, also
+    /// not in `local/`.
+    pub fn reset_lists(&self) -> Result<(), Failure> {
+        let _sync = self.lock_sync()?;
+        let _lock = self.lock_lists()?;
+        if self.limits().is_err() {
+            self.write_limits(Limits::default())?;
+        }
+        let no_locals = self.locals().is_err();
+        if no_locals || self.remotes().is_err() {
+            self.write_remotes(&BTreeMap::new())?;
+            let p = self.folder.join("remote");
+            match std::fs::remove_dir_all(&p) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(Failure::other(format!("{}: {e}", p.display()))),
+                _ => {}
+            }
+        }
+        if no_locals {
+            self.write_locals(&BTreeMap::new())?;
+        }
+        Ok(())
     }
 
     pub fn limits(&self) -> Result<Limits, Failure> {
@@ -113,8 +143,9 @@ impl Base {
     }
 
     pub fn locals(&self) -> Result<BTreeMap<String, PathBuf>, Failure> {
-        let text = |v: &Value| PathBuf::from(v.get("path").and_then(Value::as_str).unwrap_or_default());
-        Ok(self.read(LOCALS)?.iter().map(|(k, v)| (k.clone(), text(v))).collect())
+        let path = |v: &Value| v.get("path").and_then(Value::as_str).filter(|p| !p.is_empty()).map(PathBuf::from);
+        let all = self.read(LOCALS)?;
+        all.iter().map(|(k, v)| Ok((k.clone(), path(v).ok_or_else(|| self.bad(LOCALS, "a path is missing"))?))).collect()
     }
 
     fn write_locals(&self, l: &BTreeMap<String, PathBuf>) -> Result<(), Failure> {
@@ -186,7 +217,7 @@ impl Base {
             return Err(Failure::other(format!("{}: expected an absolute path", path.display())));
         }
         all.insert(id.clone(), path);
-        self.check_folders(&all)?;
+        self.check_folder(&id, &all)?;
         self.write_locals(&all)?;
         Ok(id)
     }
@@ -200,7 +231,7 @@ impl Base {
         }
         let mut all = self.locals()?;
         *all.get_mut(id).ok_or_else(|| unknown("local", id))? = path.to_path_buf();
-        self.check_folders(&all)?;
+        self.check_folder(id, &all)?;
         self.write_locals(&all)
     }
 
@@ -216,22 +247,21 @@ impl Base {
         self.write_locals(&all)
     }
 
-    /// No local folder may be another one or inside it, and none may contain the base.
-    fn check_folders(&self, all: &BTreeMap<String, PathBuf>) -> Result<(), Failure> {
-        let real: Vec<(&String, PathBuf)> = all.iter().map(|(id, p)| (id, real_path(p))).collect();
+    /// The folder must not be another local one, inside it or around it, and must not contain the base. Only this one is
+    /// checked: a mistake with others must not stop it.
+    fn check_folder(&self, id: &str, all: &BTreeMap<String, PathBuf>) -> Result<(), Failure> {
+        let Some(p) = all.get(id).map(|p| real_path(p)) else { return Err(unknown("local", id)) };
         let base = real_path(&self.folder);
-        for (i, (id, p)) in real.iter().enumerate() {
-            if base.starts_with(p) {
-                let text = format!("The base {} is inside the local folder {}.", base.display(), p.display());
-                return Err(Failure::problem("base_inside_folder", text, json!({"base": base, "path": p})));
-            }
-            let own = base.join("local").join(id);
-            let other = if p.starts_with(&base) && *p != own { Some(&base) } else { None };
-            let other = other.or_else(|| real[..i].iter().map(|(_, o)| o).find(|o| o.starts_with(p) || p.starts_with(o)));
-            if let Some(o) = other {
-                let text = format!("The folders {} and {} are the same or one is inside the other.", o.display(), p.display());
-                return Err(Failure::problem("folders_overlap", text, json!({"paths": [o, p]})));
-            }
+        if base.starts_with(&p) {
+            let text = format!("The base {} is inside the local folder {}.", base.display(), p.display());
+            return Err(Failure::problem("base_inside_folder", text, json!({"base": base, "path": p})));
+        }
+        let in_base = p.starts_with(&base) && p != base.join("local").join(id);
+        let mut others = all.iter().filter(|(o, _)| *o != id).map(|(_, o)| real_path(o));
+        let other = if in_base { Some(base) } else { others.find(|o| o.starts_with(&p) || p.starts_with(o)) };
+        if let Some(o) = other {
+            let text = format!("The folders {} and {} are the same or one is inside the other.", o.display(), p.display());
+            return Err(Failure::problem("folders_overlap", text, json!({"paths": [o, p]})));
         }
         Ok(())
     }
@@ -266,8 +296,10 @@ impl Base {
     /// Forget what was seen: the next sync is like the first one. Both sides only get what they are missing.
     pub fn reset_remote(&self, id: &str) -> Result<(), Failure> {
         let _sync = self.lock_sync()?;
-        self.change_remote(id, |r| r.account = None)?;
-        self.delete_remote_folder(id)
+        self.remote(id)?;
+        // The account last: what was seen must never count for another one.
+        self.delete_remote_folder(id)?;
+        self.change_remote(id, |r| r.account = None)
     }
 
     /// Remove the entry and what is remembered about it (`remote/<id>/`). Nothing is deleted in the local folder and in
@@ -287,10 +319,13 @@ impl Base {
             return Err(unknown("remote", id));
         }
         let p = self.remote_folder(id);
-        match std::fs::remove_dir_all(&p) {
+        let there = |r: std::io::Result<()>| match r {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Failure::other(format!("{}: {e}", p.display()))),
             _ => Ok(()),
-        }
+        };
+        // Without this file nothing counts as known, also if the rest cannot be deleted.
+        there(std::fs::remove_file(p.join(State::LOCAL)))?;
+        there(std::fs::remove_dir_all(&p))
     }
 
     // --- Sync ---------------------------------------------------------------------
@@ -298,9 +333,10 @@ impl Base {
     fn pair(&self, id: &str, peer: Option<Box<dyn Peer>>) -> Result<(Remote, Pair), Failure> {
         let remote = self.remote(id)?;
         let locals = self.locals()?;
-        self.check_folders(&locals)?;
         let local = locals.get(&remote.local).ok_or_else(|| unknown("local", &remote.local))?.clone();
-        Ok((remote, Pair { id: id.to_owned(), local, folder: self.remote_folder(id), peer }))
+        self.check_folder(&remote.local, &locals)?;
+        let others = self.remotes()?.into_iter().filter(|(o, r)| o != id && r.local == remote.local).map(|(o, _)| self.remote_folder(&o)).collect();
+        Ok((remote, Pair { id: id.to_owned(), local, folder: self.remote_folder(id), others, peer }))
     }
 
     pub fn sync(&self, id: &str, provider: Arc<dyn Provider>, o: &Options) -> Result<Report, Failure> {
@@ -330,7 +366,7 @@ impl Base {
             let text = format!("“{}” was synced with another account so far.", remote.name);
             return Err(Failure::problem("wrong_account", text, json!({"remote": id, "known": known, "current": now})));
         }
-        let mut log = Log::open(&self.folder, id)?;
+        let mut log = self.log(id)?;
         // Before the first change, so that no other account can ever be taken for this one.
         if remote.account.is_none() && account.is_some() {
             self.change_remote(id, |r| r.account = account)?;
@@ -345,12 +381,21 @@ impl Base {
 
     // --- Log ------------------------------------------------------------------------
 
+    fn log(&self, remote: &str) -> Result<Log, Failure> {
+        let log = Log::open(&self.folder, remote)?;
+        if !self.database_checked.load(Ordering::Relaxed) {
+            log.check()?;
+            self.database_checked.store(true, Ordering::Relaxed);
+        }
+        Ok(log)
+    }
+
     pub fn changes(&self, remote: Option<&str>, path: Option<&str>, limit: u32) -> Result<Vec<Value>, Failure> {
-        Log::open(&self.folder, "")?.read(remote, path, limit)
+        self.log("")?.read(remote, path, limit)
     }
 
     pub fn delete_changes(&self, before: &str, remote: Option<&str>) -> Result<usize, Failure> {
-        Log::open(&self.folder, "")?.delete(before, remote)
+        self.log("")?.delete(before, remote)
     }
 
     /// Delete a damaged database and start an empty one.

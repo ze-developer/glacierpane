@@ -13,7 +13,8 @@
 //   for (const remote of Object.keys(await fs.remotes())) await fs.sync(remote, access);
 //
 // The app chooses the base: everything that has to be remembered is there, and nothing in the synced folders. If
-// something looks like a mistake (LocalFolderMissing, ManyFilesMissing …), nothing is changed and the app decides.
+// something looks like a mistake (LocalFolderMissing, ManyFilesMissing …), nothing is changed and the app decides;
+// only with `details.started` it happened in the middle of the sync.
 // `access` comes from glacierpane-cloudstorage (`(await cs.loginFinish(code)).access`).
 // Protocol: libraries/foldersync/PROTOCOL.md.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
@@ -138,7 +139,10 @@ export class FoldersOverlap extends FoldersyncError {}
 export class BaseInsideFolder extends FoldersyncError {}
 /** The log cannot be read. `resetDatabase`: start an empty one. */
 export class DatabaseDamaged extends FoldersyncError {}
-/** What is known about a remote folder cannot be read. `resetRemote`: start over, nothing is deleted. */
+/**
+ * What is remembered cannot be read. With `details.remote` it concerns this remote folder: `resetRemote`, start over, nothing
+ * is deleted. Without it the lists are damaged: `resetLists`, then add the folders again.
+ */
 export class StateDamaged extends FoldersyncError {}
 
 const PROBLEMS: Record<string, typeof FoldersyncError> = {
@@ -224,6 +228,14 @@ export class Foldersync {
   /** Forget what was seen. The next sync is like the first one: both sides only get what they are missing. */
   async resetRemote(remote: string): Promise<void> {
     await this.ask({ op: "remote.reset", remote });
+  }
+
+  /**
+   * Replace damaged lists with empty ones. Afterwards look at `locals` and `remotes` and add what is missing. No file of the
+   * user is deleted.
+   */
+  async resetLists(): Promise<void> {
+    await this.ask({ op: "lists.reset" });
   }
 
   /** Remove the entry and delete its `folder` in the base. The files here and in the cloud stay. */

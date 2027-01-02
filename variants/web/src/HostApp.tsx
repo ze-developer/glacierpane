@@ -69,6 +69,34 @@ function useNoBrowserMenu() {
   }, []);
 }
 
+/** Without any component of the title bar, in case that is what is broken. */
+function PlainTitleBar({ title }: { title: string }) {
+  const rt = useRuntime();
+  const window = rt.win.environment === "desktop" || rt.win.environment === "development";
+  return (
+    <div className="gp-titlebar" onMouseDown={(e) => e.button === 0 && e.target === e.currentTarget && rt.win.startDragging()}>
+      {title}
+      <div className="gp-spacer" />
+      {window && (
+        <button type="button" className="gp-button" onClick={() => void rt.requestClose()}>
+          {TEXTS.close}
+        </button>
+      )}
+    </div>
+  );
+}
+
+class SafeTitleBar extends Component<{ title: string }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  render() {
+    if (this.state.broken) return <PlainTitleBar title={this.props.title} />;
+    return <NodeView node={{ type: "TitleBar", props: { title: this.props.title } }} />;
+  }
+}
+
 /**
  * If a component breaks while drawing, React would remove the whole window. Instead the app is told (`error`) and the
  * window shows the reason; the next tree of the app is tried again. The title bar of the app is gone with its tree, so
@@ -89,7 +117,7 @@ class Safe extends Component<{ tree: unknown; title: string; onError: (message: 
     if (this.state.error === null) return this.props.children;
     return (
       <div className="gp-broken">
-        <NodeView node={{ type: "TitleBar", props: { title: this.props.title } }} />
+        <SafeTitleBar title={this.props.title} />
         <div className="gp-waiting" role="alert">{`${TEXTS.broken} ${this.state.error}`}</div>
       </div>
     );

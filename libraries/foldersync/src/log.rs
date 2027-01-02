@@ -139,16 +139,18 @@ impl Log {
         let f = |e| failure(&file, e);
         let db = Connection::open(&file).map_err(f)?;
         db.busy_timeout(std::time::Duration::from_secs(10)).map_err(f)?;
-        let result: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(f)?;
-        if result != "ok" {
-            return Err(damaged(&file, &result));
-        }
         // An empty file is a valid, empty database: then the tables are missing.
         let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master WHERE name IN ('syncs', 'changes')", [], |r| r.get(0)).map_err(f)?;
         if tables != 2 {
             return Err(damaged(&file, "its tables are missing"));
         }
         Ok(Log { file, db, remote: remote.to_owned(), sync: None })
+    }
+
+    /// Look at the whole database. The longer the log, the longer it takes.
+    pub fn check(&self) -> Result<(), Failure> {
+        let result: String = self.db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(|e| failure(&self.file, e))?;
+        if result == "ok" { Ok(()) } else { Err(damaged(&self.file, &result)) }
     }
 
     /// Several changes at once. Something seen that is already the last entry of its file is not repeated.
