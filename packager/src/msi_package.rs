@@ -498,7 +498,7 @@ mod tests {
             image::RgbaImage::new(g, g).save(b.join(format!("icons/{g}.png"))).unwrap();
         }
         let a = Job {
-            language: "typescript".into(), format: "msi-mingw".into(), details: details("Café", "de.x.exercise", "1.0.0"), bundle: b,
+            language: "typescript".into(), format: "msi-mingw".into(), details: details("Café", "de.x.exercise", "1.0.0"), components: vec![], project: None, bundle: b,
             start: vec!["app/node".into()], programs: vec![], parts: base.clone(), output: base.clone(),
         };
         let read = || {

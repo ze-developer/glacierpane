@@ -69,7 +69,7 @@ async function main(): Promise<void> {
       console.log(`· ${b.name} ${project.version} (${b.id}): building ${format}`);
       const bundle = join(tmp, format);
       mkdirSync(join(bundle, "app"), { recursive: true });
-      const programs = await bundleCode(project, join(bundle, "app", "app.mjs"));
+      const { programs, components } = await bundleCode(project, join(bundle, "app", "app.mjs"));
       const windows = format.startsWith("msi");
       const node = join("app", windows ? "node.exe" : "node");
       copyFileSync(windows === (process.platform === "win32") ? realpathSync(process.execPath) : await nodeForWindows(), join(bundle, node));
@@ -81,6 +81,8 @@ async function main(): Promise<void> {
         bundle,
         start: [windows ? "app/node.exe" : "app/node", "app/app.mjs"],
         programs,
+        components: [{ name: "Node.js", version: process.versions.node, license: "MIT", source: "https://nodejs.org", folder: await nodeLicense() }, ...components],
+        project: project.folder,
         parts: process.env.GLACIERPANE_PARTS,
         output: resolve(project.folder, values.output),
       }));
@@ -105,10 +107,10 @@ function readProject(folder: string): Project {
 }
 
 /**
- * Code and all dependencies in one file, so that the package needs no node_modules. Result: programs that libraries
- * need.
+ * Code and all dependencies in one file, so that the package needs no node_modules. Result: what is in it and the
+ * programs that libraries need.
  */
-async function bundleCode(project: Project, target: string, define: Record<string, string> = {}): Promise<string[]> {
+async function bundleCode(project: Project, target: string, define: Record<string, string> = {}): Promise<{ programs: string[]; components: Component[] }> {
   const { metafile } = await build({
     entryPoints: [join(project.folder, project.start)],
     absWorkingDir: project.folder,
@@ -131,24 +133,41 @@ async function bundleCode(project: Project, target: string, define: Record<strin
   }).catch(() => {
     throw new Abort("The code could not be bundled (see above).");
   });
-  return programs(metafile, project.folder);
+  return contents(metafile, project.folder);
 }
 
-/** Programs of the libraries in use: `"glacierpane": { "programs": […] }` in the package.json of every bundled file. */
-function programs(meta: { inputs: Record<string, unknown> }, folder: string): string[] {
+/** An npm package in the bundle, for licenses.txt (D-081). */
+interface Component {
+  name: string;
+  version?: string;
+  license?: string;
+  source?: string;
+  folder: string;
+}
+
+/**
+ * Packages in the bundled code and the programs they need: `"glacierpane": { "programs": […] }` in the package.json
+ * of every bundled file.
+ */
+function contents(meta: { inputs: Record<string, unknown> }, folder: string): { programs: string[]; components: Component[] } {
   const names = new Set<string>();
+  const components = new Map<string, Component>();
   for (const input of Object.keys(meta.inputs)) {
     for (let o = dirname(resolve(folder, input)); ; o = dirname(o)) {
       const file = join(o, "package.json");
       if (existsSync(file)) {
-        const p = JSON.parse(readFileSync(file, "utf8")) as { name?: string; glacierpane?: { programs?: string[] } };
+        const p = JSON.parse(readFileSync(file, "utf8")) as { name?: string; version?: string; license?: unknown; glacierpane?: { programs?: string[] } };
         for (const n of p.glacierpane?.programs ?? []) names.add(n);
-        if (p.name) break;
+        if (p.name) {
+          const license = typeof p.license === "string" ? p.license : undefined;
+          if (o !== resolve(folder)) components.set(o, { name: p.name, version: p.version, license, source: `https://www.npmjs.com/package/${p.name}`, folder: o });
+          break;
+        }
       }
       if (o === dirname(o)) break;
     }
   }
-  return [...names].sort();
+  return { programs: [...names].sort(), components: [...components.values()] };
 }
 
 /**
@@ -208,6 +227,27 @@ async function nodeForWindows(): Promise<string> {
   writeFileSync(`${file}.part`, bytes);
   renameSync(`${file}.part`, file);
   return file;
+}
+
+/** Folder with the license of Node (and of everything in it). Node often comes without it; then once from its repository. */
+async function nodeLicense(): Promise<string> {
+  const program = dirname(realpathSync(process.execPath));
+  const version = `v${process.versions.node}`;
+  const folder = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "glacierpane", `node-${version}-license`);
+  const file = join(folder, "LICENSE");
+  if (existsSync(file)) return folder;
+  const here = [join(program, "LICENSE"), join(program, "..", "LICENSE")].find((d) => existsSync(d) && readFileSync(d, "utf8").startsWith("Node.js"));
+  let text = here && readFileSync(here, "utf8");
+  if (!text) {
+    const url = `https://raw.githubusercontent.com/nodejs/node/${version}/LICENSE`;
+    const r = await fetch(url).catch((e: Error) => { throw new Abort(`License of Node: ${url}: ${e.message}`); });
+    if (!r.ok) throw new Abort(`License of Node: ${url}: ${r.status} ${r.statusText}`);
+    text = await r.text();
+  }
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(`${file}.part`, text);
+  renameSync(`${file}.part`, file);
+  return folder;
 }
 
 function part(name: string): string {

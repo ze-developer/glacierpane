@@ -10,13 +10,14 @@
 // - Sync (glacierpane-foldersync): sync a local folder with Dropbox; if a file was changed on two devices, the app
 //   merges it with the same rule (mergeRows). Files other than text stay as a conflict copy.
 //
-// Dropbox: the app key of the project's test app (access “App folder”) is entered; the key is not secret. If you want
-// another one, create an app of your own at https://www.dropbox.com/developers/apps (permissions files.content.read
-// and files.content.write, under “Redirect URIs” http://localhost:53682/dropbox) and enter its app key at
-// DROPBOX_APP_KEY. To try it without an account: start the mock glacierpane-dropbox-mock and set
+// Dropbox: every app needs an app key of its own (D-080). Create an app at https://www.dropbox.com/developers/apps
+// (access “App folder”, permissions files.content.read and files.content.write, under “Redirect URIs”
+// http://localhost:53682/dropbox) and name its app key in the environment variable DROPBOX_APP_KEY. In an app of your
+// own it is simply in the code; the key is not secret. To try it without an account: start the mock
+// glacierpane-dropbox-mock and set
 // GLACIERPANE_DROPBOX_BASE (see libraries/cloudstorage/PROTOCOL.md).
 //
-// Start:  just run notes ts
+// Start:  DROPBOX_APP_KEY=<app key> just run notes ts
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -146,8 +147,8 @@ interface Settings {
   removed: string;
   merge: boolean;
 }
-// The project's test app at Dropbox; the app key is not secret (D-048).
-const DROPBOX_APP_KEY = "e3jcznnimc7b54n";
+// App key of your own app at Dropbox (see above); it is not secret. The mock accepts any.
+const DROPBOX_APP_KEY = process.env.DROPBOX_APP_KEY || (process.env.GLACIERPANE_DROPBOX_BASE ? "mock" : "");
 
 const remembered = (await app.load<Partial<Settings> & CloudAccountOptions["previous"]>("settings")) ?? {};
 const work = new Work(app);
@@ -166,7 +167,7 @@ const state = {
   tabs: [] as Opened[],
 };
 // Account in the cloud: provider, login and access (formerly remembered in the settings of this app).
-const cloud = await CloudAccount.open(app, { language: "en", appKeys: { dropbox: DROPBOX_APP_KEY }, previous: remembered, onChange: accountChanged });
+const cloud = await CloudAccount.open(app, { language: "en", appKeys: { dropbox: DROPBOX_APP_KEY || "missing" }, previous: remembered, onChange: accountChanged });
 let fs: { sync: Foldersync; key: string } | null = null; // as soon as logged in and a folder is chosen
 
 const remember = () =>
@@ -358,7 +359,14 @@ app.onClose(() => {
 
 const titlebar = () => TitleBar({ title: "Notes", icon: "refresh-cw" });
 
-const cardCloud = () => cloud.card({ note: "The notes are stored in your cloud, with Dropbox in the app's folder (under Apps/)." });
+const cardCloud = () =>
+  DROPBOX_APP_KEY
+    ? cloud.card({ note: "The notes are stored in your cloud, with Dropbox in the app's folder (under Apps/)." })
+    : Card(
+        {},
+        Label("Dropbox app key is missing", { variant: "heading" }),
+        Label("This example needs an app key of your own. Create an app at https://www.dropbox.com/developers/apps and start the example with DROPBOX_APP_KEY=<app key>. The details are at the top of notes.ts."),
+      );
 
 const cardFolder = () =>
   Card(

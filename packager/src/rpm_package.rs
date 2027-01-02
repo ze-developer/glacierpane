@@ -39,8 +39,11 @@ pub fn build(a: &Job) -> Result<PathBuf, String> {
         // Do not take over permissions from the disk: in the build folder they are often tighter.
         let program = bytes.starts_with(b"\x7fELF") || d == short;
         needs.extend(dependencies::read(&bytes).map_err(|e| format!("{d}: {e}"))?);
-        p.with_file_contents(bytes, FileOptions::new(format!("{target}/{d}")).permissions(if program { 0o755 } else { 0o644 }))
-            .map_err(f)?;
+        let mut options = FileOptions::new(format!("{target}/{d}")).permissions(if program { 0o755 } else { 0o644 });
+        if d == crate::licenses::FILE {
+            options = options.license(); // rpm -q --licensefiles
+        }
+        p.with_file_contents(bytes, options).map_err(f)?;
     }
     for b in needs {
         p.requires(Dependency::any(b));

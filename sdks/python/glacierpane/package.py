@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import importlib.metadata
 import json
 import os
 import shutil
@@ -29,7 +30,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Iterator, Optional
 
 # Standalone Python to pack along (github.com/astral-sh/python-build-standalone).
-# When updating, change version, release and both checksums together.
+# When updating, change version, release and both checksums together, and fetch the licenses of the libraries in it
+# again (packager/licenses/python/).
 PYTHON = "3.15.3"
 RELEASE = "20261211"
 CHECKSUMS = {
@@ -102,6 +104,9 @@ def _bundle(project: Path, format_: Optional[str], output: str) -> None:
                 # folder; utf8: the same everywhere, also on Windows.
                 "start": [f"app/python/{python}", "-I", "-B", "-Xutf8", "app/start.py"],
                 "programs": sorted(module.programs),
+                "components": [{"name": "Python", "version": PYTHON, "license": "PSF-2.0", "source": "https://www.python.org",
+                                "folder": str(bundle / "app" / "python")}, *module.components()],
+                "project": str(project),
                 "parts": parts,
                 "output": str((project / output).resolve()),
             }
@@ -192,6 +197,25 @@ class Module:
         for k in tree.body:
             if isinstance(k, ast.Assign) and any(isinstance(z, ast.Name) and z.id == "__glacierpane_programs__" for z in k.targets):
                 self.programs.update(ast.literal_eval(k.value))
+
+    def components(self) -> list[dict[str, Any]]:
+        """The packages in use, for licenses.txt (D-081)."""
+        dists = importlib.metadata.packages_distributions()
+        out: dict[str, dict[str, Any]] = {}
+        for name, place in self.packages.items():
+            for d in dists.get(name, []):
+                dist = importlib.metadata.distribution(d)
+                info = next((Path(str(dist.locate_file(f))).parent for f in dist.files or [] if f.name == "METADATA"), None)
+                if info is None:
+                    continue
+                license = dist.metadata.get("License-Expression") or dist.metadata.get("License")
+                author = dist.metadata.get("Author") or dist.metadata.get("Author-email")
+                out[d] = {"name": d, "version": dist.version, "license": license.splitlines()[0] if license else None,
+                          "source": f"https://pypi.org/project/{d}/", "authors": [author] if author else [], "folder": str(info)}
+                break
+            else:  # not installed by a package tool, e.g. in the repository
+                out[name] = {"name": name, "folder": str(place if place.is_dir() else place.parent)}
+        return list(out.values())
 
     def copy(self, app: Path) -> None:
         for target, sources in ((app / "code", [self.folder / self.start, *self.own.values()]), (app / "packages", self.packages.values())):

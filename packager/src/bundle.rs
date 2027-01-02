@@ -3,6 +3,7 @@
 
 use crate::job::Job;
 use crate::check;
+use crate::licenses;
 use std::path::Path;
 
 pub const ICON_SIZES: [u32; 5] = [32, 48, 64, 128, 256];
@@ -20,7 +21,8 @@ pub fn complete(a: &Job) -> Result<(), String> {
     let exe = if windows { ".exe" } else { "" };
     // Audio: client audio of the host (D-030); browser: bridge for the extension (D-057).
     let always = ["glacierpane-host", "glacierpane-audio", "glacierpane-browser"];
-    for name in always.into_iter().chain(a.programs.iter().map(String::as_str).filter(|p| !always.contains(p))) {
+    let programs: Vec<&str> = always.into_iter().chain(a.programs.iter().map(String::as_str).filter(|p| !always.contains(p))).collect();
+    for name in &programs {
         copy(&a.parts.join(format!("{name}{exe}")), &b.join(format!("glacierpane/{name}{exe}")))?;
     }
     // Built with mingw, the host loads WebView2 via this DLL; the Microsoft compiler links it in.
@@ -32,6 +34,7 @@ pub fn complete(a: &Job) -> Result<(), String> {
         details["build-kind"] = kind.into();
     }
     write(&b.join("glacierpane/app.json"), serde_json::to_string_pretty(&details).expect("JSON").as_bytes())?;
+    licenses::write(a, &programs)?;
     if windows { launcher_windows(a)? } else { start_script(a)? }
     icons(a)
 }

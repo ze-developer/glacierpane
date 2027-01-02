@@ -61,7 +61,7 @@
 {"dir":"app-to-host","msg":{"op":"dialog.open","id":43,"kind":"save","fileName":"values.csv","filters":[{"name":"Table","extensions":["csv"]}]}}
 {"dir":"host-to-app","msg":{"re":43,"ok":true,"result":{"paths":["/storage/emulated/0/Documents/values.csv"]}}}
 {"dir":"host-to-app","msg":{"event":"handler","handler":"g7.3","payload":{"kind":"pinch","phase":"move","area":"plot","pixel":{"x":200,"y":90},"value":{"x":5,"y":0.1},"plot":{"width":400,"height":180},"view":{"x":[0,10],"y":[-1,1]},"data":{"x":[0,10],"y":[-1,1]},"paused":false,"fingers":[{"x":100,"y":90},{"x":300,"y":90}],"start":{"pixel":{"x":200,"y":90},"value":{"x":5,"y":0},"view":{"x":[0,10],"y":[-1,1]},"fingers":[{"x":150,"y":90},{"x":250,"y":90}]}}}}
-{"dir":"app-to-host","msg":{"op":"url.open","id":50,"url":"https://www.dropbox.com/oauth2/authorize?client_id=e3jcznnimc7b54n&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A41234%2Fdropbox&state=abc"}}
+{"dir":"app-to-host","msg":{"op":"url.open","id":50,"url":"https://www.dropbox.com/oauth2/authorize?client_id=appkey&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A41234%2Fdropbox&state=abc"}}
 {"dir":"host-to-app","msg":{"re":50,"ok":true,"result":{}}}
 {"dir":"host-to-app","msg":{"re":51,"ok":false,"error":{"code":"blocked","message":"The browser prevented opening it (pop-up blocker)."}}}
 {"dir":"app-to-host","msg":{"op":"window.render","tree":{"type":"Column","children":[{"type":"TextField","props":{"value":"Milk\nBread\n","multiline":true,"onChange":{"$handler":"e1"}},"style":{"grow":1}},{"type":"TextCompare","props":{"left":"Milk\nWholegrain\n","right":"Milk\nBread\nEggs\n","base":"Milk\nBread\n","leftTitle":"Your version","rightTitle":"In Dropbox"},"style":{"grow":1}}]}}}

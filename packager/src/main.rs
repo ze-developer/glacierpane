@@ -13,6 +13,7 @@ mod dependencies;
 mod run;
 mod job;
 mod bundle;
+mod licenses;
 mod load;
 mod menu;
 mod msi_package;

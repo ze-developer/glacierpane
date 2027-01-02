@@ -1299,3 +1299,15 @@ is reached, all others stop working too. When consenting, the user saw the name 
 other's files. A key of its own gives each app its name and its folder.
 **Price:** every developer registers their app at the provider once (free of charge), and a new provider appears in an app only
 when the app names a key for it.
+
+### D-081 · Every package contains the licenses of its contents
+**Date:** 2027-01-02 · **Status:** valid (confirmed by the project owner)
+**Decision:** The packager puts a file `licenses.txt` into every package: license of the app, list of all foreign software, and
+the license texts, the same text only once. The SDK names what it puts into `app/` (`components` in the job), the packager
+knows the rest: from `cargo metadata` for the programs, from the build of the interface for npm packages.
+**Why:** almost all of these licenses (MIT, Apache-2.0, BSD …) allow passing the software on only together with their text, and
+the developer of an app cannot know what is in the host. It is not about the license of the app; its developer chooses that.
+**Details:** texts come from the packages themselves. If a package only names its license, the usual text is used; if that does
+not work either, the packager prints a note but still builds. The licenses of the libraries in the Python interpreter are in
+`packager/licenses/python/` and have to be fetched again when it is updated.
+**Open:** the `apk` (so far only for trying out), a page “Open source licenses” inside the app.

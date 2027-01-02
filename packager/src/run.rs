@@ -5,7 +5,7 @@
 //! repository.
 
 use crate::projects::Project;
-use crate::{check, tools};
+use crate::{check, licenses, tools};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -111,7 +111,9 @@ fn parts_here(s: &mut Steps) -> Result<PathBuf, String> {
     // Bridge for the browser extension (D-057); the same features as the host, so cargo builds nothing twice.
     s.step("Bridge for the browser", "cargo",
         &["build", "--release", "--manifest-path", "variants/web/src-tauri/Cargo.toml", "--features", "tauri/custom-protocol", "--bin", "glacierpane-browser"])?;
-    Ok(s.target.join("release"))
+    let parts = s.target.join("release");
+    s.licenses(None, sound, &parts)?;
+    Ok(parts)
 }
 
 /// The same parts for Windows, compiled on Linux with mingw.
@@ -124,20 +126,14 @@ fn parts_mingw(s: &mut Steps) -> Result<PathBuf, String> {
     // Without the tauri CLI: `custom-protocol` embeds the interface instead of loading it from the development server.
     s.step(HOST_TITLE, "cargo",
         &[&build[..], &["--manifest-path", "variants/web/src-tauri/Cargo.toml", "--features", "tauri/custom-protocol"]].concat())?;
-    Ok(s.target.join(MINGW).join("release"))
+    let parts = s.target.join(MINGW).join("release");
+    s.licenses(Some(MINGW), true, &parts)?;
+    Ok(parts)
 }
 
-/// Compile every library with programs (`src/main.rs` or `src/bin/`).
+/// Compile every library with programs.
 fn libraries(s: &mut Steps, build: &[&str], sound: bool) -> Result<(), String> {
-    let folder = s.root.join("libraries");
-    let mut names: Vec<String> = std::fs::read_dir(&folder)
-        .map_err(|e| format!("{}: {e}", folder.display()))?
-        .flatten()
-        .filter(|e| e.path().join("src/main.rs").is_file() || e.path().join("src/bin").is_dir())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    for name in names {
+    for name in library_names(s.root)? {
         let manifest = format!("libraries/{name}/Cargo.toml");
         let mut args = [build, &["--manifest-path", &manifest]].concat();
         if sound && name == "audio" {
@@ -146,6 +142,19 @@ fn libraries(s: &mut Steps, build: &[&str], sound: bool) -> Result<(), String> {
         s.step(&format!("Library {name}"), "cargo", &args)?;
     }
     Ok(())
+}
+
+/// Libraries with programs (`src/main.rs` or `src/bin/`).
+fn library_names(root: &Path) -> Result<Vec<String>, String> {
+    let folder = root.join("libraries");
+    let mut names: Vec<String> = std::fs::read_dir(&folder)
+        .map_err(|e| format!("{}: {e}", folder.display()))?
+        .flatten()
+        .filter(|e| e.path().join("src/main.rs").is_file() || e.path().join("src/bin").is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    Ok(names)
 }
 
 /// Bundle command of the SDK in the language of the app.
@@ -207,6 +216,17 @@ impl Steps<'_> {
         Ok(())
     }
 
+    /// Write down what is compiled into the programs (D-081).
+    fn licenses(&mut self, target: Option<&str>, sound: bool, parts: &Path) -> Result<(), String> {
+        println!("- Licenses");
+        let mut manifests = vec![("variants/web/src-tauri/Cargo.toml".to_owned(), false)];
+        if target.is_some() || cfg!(windows) {
+            manifests.push(("packager/launcher/Cargo.toml".to_owned(), false));
+        }
+        manifests.extend(library_names(self.root)?.into_iter().map(|n| (format!("libraries/{n}/Cargo.toml"), sound && n == "audio")));
+        licenses::collect(self.root, &tools::program("cargo"), target, &manifests, &self.target.join(licenses::INTERFACE), parts)
+    }
+
     /// A command in the repository. Its output goes to the log; on an error the end of it is shown.
     fn step(&mut self, title: &str, program: &str, args: &[&str]) -> Result<(), String> {
         self.step_in(self.root, title, program, args)
@@ -222,6 +242,7 @@ impl Steps<'_> {
             .current_dir(folder)
             .env("CARGO_TARGET_DIR", self.target)
             .env("GLACIERPANE_TARGET", self.target)
+            .env("GLACIERPANE_LICENSES", self.target.join(licenses::INTERFACE))
             .env("CARGO_TERM_COLOR", "never")
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())

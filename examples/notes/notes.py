@@ -12,15 +12,17 @@ other; plus syncing a folder with Dropbox.
 - **Sync** (``glacierpane_foldersync``): sync a local folder with Dropbox; if a file what changed on two devices,
   the app merges it with the same rule (``merge_rows``). Files other than text stay as a conflict copy.
 
-Dropbox: the app key of the project's test app (access “App folder”) is entered; the key is not secret. If you
-want another one, create an app of your own at https://www.dropbox.com/developers/apps (permissions
-files.content.read and files.content.write, under “Redirect URIs” http://localhost:53682/dropbox) and enter its
-app key at DROPBOX_APP_KEY. To try it without an account: start the mock ``glacierpane-dropbox-mock`` and set
+Dropbox: every app needs an app key of its own (D-080). Create an app at https://www.dropbox.com/developers/apps
+(access “App folder”, permissions files.content.read and files.content.write, under “Redirect URIs”
+http://localhost:53682/dropbox) and name its app key in the environment variable DROPBOX_APP_KEY. In an app of your
+own it is simply in the code; the key is not secret. To try it without an account: start the mock
+``glacierpane-dropbox-mock`` and set
 ``GLACIERPANE_DROPBOX_BASE`` (see libraries/cloudstorage/PROTOCOL.md).
 
-Start:  just run notes py
+Start:  DROPBOX_APP_KEY=<app key> just run notes py
 """
 
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -120,8 +122,8 @@ def merge_texts(base, yours, dropbox):
 
 # --- State ------------------------------------------------------------------------
 
-# The project's test app at Dropbox; the app key is not secret (D-048).
-DROPBOX_APP_KEY = "e3jcznnimc7b54n"
+# App key of your own app at Dropbox (see above); it is not secret. The mock accepts any.
+DROPBOX_APP_KEY = os.environ.get("DROPBOX_APP_KEY") or ("mock" if os.environ.get("GLACIERPANE_DROPBOX_BASE") else "")
 
 remembered = app.load("settings", {})
 work = Work(app)
@@ -150,7 +152,7 @@ def account_changed():
 
 
 # Account in the cloud: provider, login and access (formerly remembered in the settings of this app).
-cloud = CloudAccount(app, language="en", app_keys={"dropbox": DROPBOX_APP_KEY}, previous=remembered, on_change=account_changed)
+cloud = CloudAccount(app, language="en", app_keys={"dropbox": DROPBOX_APP_KEY or "missing"}, previous=remembered, on_change=account_changed)
 
 
 def remember():
@@ -354,6 +356,12 @@ def titlebar():
 
 
 def card_cloud():
+    if not DROPBOX_APP_KEY:
+        return Card(
+            Label("Dropbox app key is missing", variant="heading"),
+            Label("This example needs an app key of your own. Create an app at https://www.dropbox.com/developers/apps and "
+                  "start the example with DROPBOX_APP_KEY=<app key>. The details are at the top of notes.py."),
+        )
     return cloud.card(note="The notes are stored in your cloud, with Dropbox in the app's folder (under Apps/).")
 
 

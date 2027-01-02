@@ -1,5 +1,6 @@
 //! Order from the bundle command of an SDK (JSON via stdin).
 
+use crate::licenses::Component;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -17,6 +18,11 @@ pub struct Job {
     /// Programs that libraries of the app need (e.g. `glacierpane-musicinfo`).
     #[serde(default)]
     pub programs: Vec<String>,
+    /// Foreign software the SDK has put into `app/`: language runtime, packages of the app (for `licenses.txt`, D-081).
+    pub components: Vec<Component>,
+    /// Folder of the app; its LICENSE comes along.
+    #[serde(default)]
+    pub project: Option<PathBuf>,
     /// Folder with the finished programs for the target system: host, audio program (D-030) and, on Windows, the
     /// launcher.
     pub parts: PathBuf,
@@ -147,7 +153,7 @@ pub mod tests {
     #[test]
     fn dangerous_input_is_rejected() {
         let check = |a: Details| {
-            Job {
+            Job { components: vec![], project: None,
                 language: "typescript".into(), format: "rpm".into(), details: a, bundle: "/x".into(),
                 start: vec!["app/node".into()], programs: vec![], parts: "/x".into(), output: "/x".into(),
             }

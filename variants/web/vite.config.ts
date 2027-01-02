@@ -1,8 +1,8 @@
 /// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import { basename } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
 // web-standalone (everything in the browser): the app the page loads. dev/web-standalone-host.mjs and dev/android.mjs
@@ -34,8 +34,31 @@ const standaloneApp: Plugin = {
   },
 };
 
+// For licenses.txt in the packages (D-081): which npm packages have got into the page. The packager sets the variable.
+const licenses: Plugin = {
+  name: "glacierpane-licenses",
+  generateBundle(_options, bundle) {
+    const target = process.env.GLACIERPANE_LICENSES;
+    if (!target) return;
+    const found = new Map<string, object>();
+    for (const id of Object.values(bundle).flatMap((b) => (b.type === "chunk" ? b.moduleIds : []))) {
+      const path = id.replace(/^\0/, "").replace(/\?.*$/, "");
+      if (!path.includes("/node_modules/")) continue;
+      for (let folder = dirname(path); folder !== dirname(folder); folder = dirname(folder)) {
+        const file = join(folder, "package.json");
+        if (!existsSync(file)) continue;
+        const p = JSON.parse(readFileSync(file, "utf8"));
+        if (!p.name || !p.version) continue;
+        found.set(folder, { name: p.name, version: p.version, license: typeof p.license === "string" ? p.license : undefined, source: `https://www.npmjs.com/package/${p.name}`, folder });
+        break;
+      }
+    }
+    writeFileSync(target, JSON.stringify([...found.values()], null, 2));
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), standaloneApp],
+  plugins: [react(), standaloneApp, licenses],
   // Per user: the project owner and the agent share the directory (see scripts/paths.sh).
   cacheDir: `node_modules/.vite-${userInfo().username}`,
   clearScreen: false,

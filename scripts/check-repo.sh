@@ -29,7 +29,10 @@ report 'German parts of names' "$(look -nP '[a-z](Laden|Datei|Ordner|Karte|Fehle
 
 except=()
 report 'Former name' "$(look -niE 'werkbank|__wb|\bwb-')"
+# License texts of foreign software name their authors.
+except=(':!packager/licenses')
 report 'E-mail addresses' "$(look -noE '[A-Za-z0-9._+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}' | grep -vE 'example\.(com|org|invalid)|@2x\.png$' || true)"
+except=()
 report 'Keys' "$(look -nE -e '-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sl\.[A-Za-z0-9_-]{40,}|app_secret' || true)"
 
 [ "$fail" = 0 ] && echo "Repository clean."
